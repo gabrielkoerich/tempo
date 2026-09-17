@@ -1,0 +1,1 @@
+ALTER TABLE "offramps" ADD COLUMN "received_amount" numeric(78, 0);

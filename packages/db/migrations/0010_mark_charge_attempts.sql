@@ -1,0 +1,1 @@
+ALTER TABLE "onramps" ADD COLUMN "charge_attempted_at" timestamp with time zone;

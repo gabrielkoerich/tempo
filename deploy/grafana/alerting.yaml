@@ -1,0 +1,140 @@
+# Alert rules, as a file rather than as clicks.
+#
+# Fly's hosted Grafana is the open-source build against a query-only Prometheus,
+# so it cannot be provisioned from here: rules created there live in its
+# database and nowhere else, which means production would drift from the
+# repository with nothing to compare against. This file is the source of truth
+# regardless, and is applied one of two ways.
+#
+#   Self-hosted Grafana: mount it at /etc/grafana/provisioning/alerting and it
+#   is applied on start, with the UI read-only for these rules.
+#
+#   Fly's Grafana: import through the alert rules page. Manual, so a change here
+#   is not live until someone imports it, which is why the file says so.
+#
+# The datasource uid below is Fly's Prometheus in a hosted Grafana. A
+# self-hosted instance will use its own.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: acme-usd
+    folder: AcmeUSD
+    # The reconciler runs on every scrape, so a minute is several evaluations
+    interval: 1m
+    rules:
+      # Money first. Everything below this is about whether the system is
+      # working; these two are about whether it is solvent.
+      - uid: acme-under-reserved
+        title: Customers hold more than the reserve covers
+        condition: A
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: Supply is not fully backed. Stop issuing and investigate.
+          runbook: Run `acme admin:reconcile`. Do not resume onramps until it is clean.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: fly-prometheus
+            model:
+              expr: acme_reconcile_findings{kind="under_reserved"} > 0
+              instant: true
+
+      - uid: acme-critical-finding
+        title: The ledger and the chain disagree
+        condition: A
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: A critical reconciler finding is open. The kind label says which.
+          runbook: Run `acme admin:reconcile` for detail, then `acme index:replay` if it is drift.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: fly-prometheus
+            model:
+              expr: sum(acme_reconcile_findings{severity="critical"}) > 0
+              instant: true
+
+      # A user is already out of pocket in both of these
+      - uid: acme-awaiting-payout
+        title: Tokens burned, dollars not sent
+        condition: A
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: A redemption burned tokens and has not paid out. The user has neither.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: fly-prometheus
+            model:
+              expr: acme_offramps_awaiting_payout > 0
+              instant: true
+
+      - uid: acme-exhausted-onramps
+        title: A payment was taken and never minted
+        condition: A
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: An onramp gave up retrying. The money was charged.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: fly-prometheus
+            model:
+              expr: acme_onramps_exhausted > 0
+              instant: true
+
+      # Not a loss, but every figure above becomes stale without it
+      - uid: acme-indexer-lag
+        title: The indexer is behind the chain
+        condition: A
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Balances are stale, so every other number here is suspect.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: fly-prometheus
+            model:
+              expr: acme_indexer_lag_blocks > 500
+              instant: true
+
+      # The one that catches the others going quiet. Every rule above fires on a
+      # value; none of them fires when there is no value at all.
+      - uid: acme-not-reporting
+        title: The api has stopped reporting
+        condition: A
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: No metrics are being scraped, so nothing above can alert.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: fly-prometheus
+            model:
+              expr: absent(acme_supply_tokens)
+              instant: true

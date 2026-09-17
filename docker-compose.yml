@@ -1,0 +1,133 @@
+name: acme-usd
+
+# `docker compose up` starts the running system and mutates nothing.
+#
+# Every setup step is a deliberate command, not a side effect of starting the
+# stack. Migrations change the schema, bootstrap grants roles on chain, and
+# token:create issues a stablecoin. None of those belong in a service that
+# re-runs whenever someone brings the stack up.
+#
+#   docker compose up -d postgres
+#   docker compose run --rm cli db:migrate
+#   docker compose run --rm cli admin:keys            # then set them in .env
+#   docker compose run --rm cli admin:airdrop
+#   docker compose run --rm cli token:create    # prints env to set
+#   docker compose run --rm cli token:bootstrap       # prints env to set
+#   docker compose up -d
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: acme
+      POSTGRES_PASSWORD: acme
+      POSTGRES_DB: acme
+    ports: ['5432:5432']
+    # Postgres 18 expects the mount here, not at the data subdirectory
+    volumes: ['postgres-data:/var/lib/postgresql']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U acme -d acme']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Every operator command: docker compose run --rm cli <command>
+  cli:
+    build: { context: ., dockerfile: Dockerfile, target: server }
+    entrypoint: ['bun', 'run', 'apps/cli/src/index.ts']
+    environment:
+      DATABASE_URL: postgres://acme:acme@postgres:5432/acme
+      TEMPO_RPC_URL: ${TEMPO_RPC_URL:-https://rpc.moderato.tempo.xyz}
+      ACME_USD_ADDRESS: ${ACME_USD_ADDRESS:-}
+      MEMO_SECRET: ${MEMO_SECRET}
+      ACME_USD_FROM_BLOCK: ${ACME_USD_FROM_BLOCK:-}
+      ISSUER_ADDRESS: ${ISSUER_ADDRESS:-}
+      ADMIN_PRIVATE_KEY: ${ADMIN_PRIVATE_KEY:-}
+      ISSUER_PRIVATE_KEY: ${ISSUER_PRIVATE_KEY:-}
+      FEE_PAYER_PRIVATE_KEY: ${FEE_PAYER_PRIVATE_KEY:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+    profiles: ['ops']
+    restart: 'no'
+
+  api:
+    build: { context: ., dockerfile: Dockerfile, target: server }
+    command: ['bun', 'run', 'apps/api/src/index.ts']
+    environment:
+      DATABASE_URL: postgres://acme:acme@postgres:5432/acme
+      TEMPO_RPC_URL: ${TEMPO_RPC_URL:-https://rpc.moderato.tempo.xyz}
+      ACME_USD_ADDRESS: ${ACME_USD_ADDRESS:-}
+      MEMO_SECRET: ${MEMO_SECRET}
+      # Development only: keeps the limiter real but short-lived, so a test
+      # that exhausts a limit does not fail every test after it
+      RATE_LIMIT_WINDOW_MS: '2000'
+      # Also development only: lets the idle timeout be tested in seconds
+      SESSION_IDLE_MS: '4000'
+      ISSUER_ADDRESS: ${ISSUER_ADDRESS:-}
+      # Sponsorship only. No issuer key, so the public service cannot mint, and
+      # no admin key, so it cannot pause or grant a role. Pausing is a CLI
+      # action, and the api warns at boot if the admin key reaches it anyway.
+      FEE_PAYER_PRIVATE_KEY: ${FEE_PAYER_PRIVATE_KEY:-}
+      TEMPO_WALLET_HOST: ${TEMPO_WALLET_HOST:-https://wallet.tempo.xyz}
+      # Pins the SIWE domain and decides the cookie Secure flag
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:5173}
+      ADMIN_ADDRESSES: ${ADMIN_ADDRESSES:-}
+      PORT: '8787'
+    ports: ['8787:8787']
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  worker:
+    build: { context: ., dockerfile: Dockerfile, target: server }
+    command: ['bun', 'run', 'apps/worker/src/index.ts']
+    environment:
+      DATABASE_URL: postgres://acme:acme@postgres:5432/acme
+      TEMPO_RPC_URL: ${TEMPO_RPC_URL:-https://rpc.moderato.tempo.xyz}
+      ACME_USD_ADDRESS: ${ACME_USD_ADDRESS:-}
+      MEMO_SECRET: ${MEMO_SECRET}
+      ACME_USD_FROM_BLOCK: ${ACME_USD_FROM_BLOCK:-}
+      # Mints and burns only. No admin key, so a compromised worker cannot
+      # grant itself roles or pause the token.
+      ISSUER_PRIVATE_KEY: ${ISSUER_PRIVATE_KEY:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: web
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_WALLET_HOST: ${TEMPO_WALLET_HOST:-https://wallet.tempo.xyz}
+    environment:
+      # nginx proxies /api here, which keeps the SPA and API on one origin
+      API_UPSTREAM: api:8787
+    ports: ['5173:8080']
+    depends_on: [api]
+
+  # Local HTTPS, opt in with: docker compose --profile tls up -d
+  #
+  # The wallet SDK falls back to a popup window on any http: origin, localhost
+  # included, so HTTPS is the only way to see the embedded dialog locally. Trust
+  # Caddy's CA once, then use https://localhost:8443:
+  #
+  #   docker compose --profile tls up -d caddy
+  #   docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt /tmp/caddy-root.crt
+  #   sudo security add-trusted-cert -d -r trustRoot \
+  #     -k /Library/Keychains/System.keychain /tmp/caddy-root.crt
+  #
+  # Then set APP_ORIGIN=https://localhost:8443 and restart api.
+  caddy:
+    image: caddy:2-alpine
+    ports: ['8443:8443']
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Persisted so the CA survives restarts and stays trusted
+      - caddy-data:/data
+    depends_on: [web, api]
+    profiles: ['tls']
+
+volumes:
+  postgres-data:
+  caddy-data:

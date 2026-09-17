@@ -1,0 +1,1144 @@
+/*
+ * AcmeUSD reads as a settlement statement rather than a crypto wallet: cool
+ * paper stock, ink, and rules that separate ledger rows. The one place it
+ * spends any boldness is the balance, where the sub-cent tail is set back so a
+ * six-decimal number stays readable without being truncated — fees on Tempo
+ * land in the fourth to sixth decimal place, so those digits are real money and
+ * are never hidden.
+ */
+
+:root {
+  --paper: #f2f4f6;
+  --paper-raised: #ffffff;
+  --ink: #17202a;
+  --ink-soft: #5a6672;
+  --ink-faint: #8b96a1;
+  --rule: #d8dee4;
+  --rule-strong: #b9c3cb;
+
+  /* Semantic only. These colors never decorate. */
+  --credit: #0f7b50;
+  --debit: #a8322a;
+  --pending: #9a6a0f;
+
+  --focus: #1f5fbf;
+
+  /*
+   * One scale, six steps, each with a role. Sizes were drifting because every
+   * rule picked its own, so a label and a hint could differ by two pixels for
+   * no reason a reader could name.
+   *
+   * The steps follow what checkout interfaces converge on, MoonPay's among
+   * them: 0.75 legal, 0.875 label, 1 body, 1.25 lead, 1.5 heading. Display
+   * sizes get negative tracking, because letterspacing that reads as normal at
+   * body size reads as loose at 40px.
+   */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+  --balance: clamp(2.25rem, 7vw, 3rem);
+
+  /* Compatibility with rules not yet migrated to the roles above */
+  --step-0: var(--text-base);
+  --step-1: var(--text-lg);
+  --step-2: var(--text-xl);
+  --step-3: var(--text-2xl);
+
+  /* Corners. Cards are softer than the controls inside them, so the card reads
+     as the container rather than as one more control. */
+  --radius: 14px;
+  --radius-sm: 8px;
+
+  --gap: 1.5rem;
+  --measure: 62ch;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* Blue, not grey. A neutral dark reads as absence of colour; a navy ground
+       reads as a decision, and it sits better under the green and red that
+       credits and debits are set in. */
+    --paper: #0b1220;
+    --paper-raised: #111a2b;
+    --ink: #e8edf1;
+    --ink-soft: #97a3b6;
+    --ink-faint: #68748a;
+    --rule: #1f2a3d;
+    --rule-strong: #2e3b52;
+    --credit: #4cc38a;
+    --debit: #e26d64;
+    --pending: #d4a244;
+    --focus: #7aa7f0;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Inter Variable', Inter, system-ui, -apple-system, sans-serif;
+  /* Inter's defaults leave figures ambiguous and quotes straight */
+  font-feature-settings: 'cv05' 1, 'ss03' 1;
+  font-size: var(--step-0);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------------------------------------------------------------- shell -- */
+
+.shell {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem 6rem;
+}
+
+.masthead {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.wordmark {
+  font-size: var(--step-1);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+.wordmark span {
+  font-weight: 300;
+  color: var(--ink-soft);
+}
+
+/* --------------------------------------------------------------- money --- */
+
+/*
+ * Money is always tabular so digits align down a column, and always shown to
+ * full precision. `.tail` sets back the sub-cent digits rather than rounding
+ * them away.
+ */
+.amount {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  white-space: nowrap;
+}
+
+/* Set back, not recoloured. A hard colour here overrode the credit and debit
+   tones, so a debit rendered red up to the decimal and grey after it, which
+   read as a broken number rather than a precise one. Opacity keeps whatever
+   colour the amount already has. */
+.amount .tail {
+  opacity: 0.55;
+  font-weight: inherit;
+}
+
+.balance {
+  margin: 2.5rem 0 0.25rem;
+  font-size: var(--balance);
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.balance .unit {
+  font-size: 0.32em;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink-soft);
+  margin-left: 0.6ch;
+  vertical-align: 0.15em;
+}
+
+.balance-note {
+  color: var(--ink-soft);
+  margin: 0 0 2rem;
+  font-size: 0.9375rem;
+}
+
+.credit { color: var(--credit); }
+.debit { color: var(--debit); }
+
+/* --------------------------------------------------------------- lists --- */
+
+.section-title {
+  font-size: var(--step-0);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 3rem 0 0;
+}
+
+.ledger {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.ledger li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1.5rem;
+  align-items: baseline;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ledger li:first-child {
+  border-top: 1px solid var(--rule);
+}
+
+.entry-what {
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+
+.entry-when {
+  grid-column: 1;
+  color: var(--ink-faint);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.entry-amount {
+  grid-row: span 2;
+  align-self: center;
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.entry-fee .entry-what,
+.entry-fee .entry-amount {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+/* --------------------------------------------------------------- forms --- */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  margin: 1.5rem 0 0;
+}
+
+button {
+  font: inherit;
+  font-weight: 500;
+  color: var(--paper-raised);
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  padding: 0.6rem 1.1rem;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) { background: var(--ink-soft); border-color: var(--ink-soft); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+button.secondary {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+button.secondary:hover:not(:disabled) { background: var(--paper-raised); border-color: var(--ink-soft); }
+
+button.plain {
+  background: none;
+  border: none;
+  color: var(--ink-soft);
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+button.plain:hover:not(:disabled) { color: var(--ink); background: none; }
+
+label {
+  display: block;
+  font-weight: 500;
+  margin-bottom: 0.35rem;
+}
+
+/* Wrapped in `:where()` so it carries no specificity.
+   `input[type='text']` outranks a plain class, so this was quietly beating
+   `.panel-input` and `.amount-input` and drawing a bordered box inside the
+   well those inputs already sit in. Any class now wins, which is what a base
+   style should do. */
+:where(input[type='text'], input[type='number']) {
+  font: inherit;
+  width: 100%;
+  padding: 0.6rem 0.7rem;
+  color: var(--ink);
+  background: var(--paper-raised);
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+}
+
+.hint {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  margin: 0.35rem 0 0;
+}
+
+.choice {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+
+.choice button {
+  text-align: left;
+  background: var(--paper-raised);
+  color: var(--ink);
+  border-color: var(--rule-strong);
+  padding: 0.85rem 1rem;
+}
+
+.choice button[aria-pressed='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.choice small {
+  display: block;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+/* -------------------------------------------------------------- states --- */
+
+.notice {
+  border-left: 3px solid var(--rule-strong);
+  padding: 0.5rem 0 0.5rem 0.875rem;
+  color: var(--ink-soft);
+}
+
+.notice.error {
+  border-left-color: var(--debit);
+  color: var(--ink);
+}
+
+.empty {
+  padding: 1.75rem 0;
+  color: var(--ink-soft);
+  border-top: 1px solid var(--rule);
+}
+
+.address {
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.pending {
+  color: var(--pending);
+  font-size: 0.875rem;
+}
+
+.lede {
+  max-width: var(--measure);
+  font-size: var(--step-1);
+  color: var(--ink-soft);
+  margin: 0.5rem 0 0;
+}
+
+h1.title {
+  font-size: var(--step-3);
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  margin: 3rem 0 0;
+  line-height: 1.1;
+}
+
+/*
+ * Testnet marker. Permanent and legible rather than a dismissible banner: the
+ * money here is simulated, and nobody should have to remember that.
+ */
+.env {
+  display: inline-block;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: var(--pending);
+  background: color-mix(in srgb, var(--pending) 16%, transparent);
+  border: 0;
+  border-radius: 999px;
+  /* Equal top and bottom. The outlined version padded 0.05 against 0.35 and
+     sat off the baseline, which is what made it look wrong rather than small */
+  padding: 0.3rem 0.55rem;
+  margin-left: 0.625rem;
+  vertical-align: 0.1em;
+}
+
+/* ------------------------------------------------------------ findings --- */
+
+/*
+ * Reconciler output. Severity is carried by the rule on the left, the same
+ * device `.notice` uses, so a critical finding reads as the same kind of
+ * object as an error rather than a new vocabulary.
+ */
+
+.findings {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.finding {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  padding: 0.875rem 0 0.875rem 0.875rem;
+  border-left: 3px solid var(--pending);
+}
+
+.finding.critical {
+  border-left-color: var(--debit);
+}
+
+.finding-severity {
+  grid-column: 1;
+  grid-row: 2;
+  color: var(--ink-faint);
+  font-size: 0.875rem;
+}
+
+.finding-summary {
+  font-weight: 500;
+}
+
+.finding-amount {
+  grid-row: span 2;
+  align-self: center;
+  font-size: var(--step-1);
+}
+
+/* An address is read character by character, so it is set in a mono face and
+   allowed to wrap rather than being truncated with an ellipsis */
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+/* A control that reads as text, for revealing detail that is usually absent */
+.link {
+  background: none;
+  border: 0;
+  padding: 0.75rem 0 0;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.link:hover {
+  color: var(--ink);
+}
+
+/* ------------------------------------------------------------------ card --- */
+
+/*
+ * The container every screen's form sits in. One radius, one background, one
+ * width, so moving between screens does not change the furniture.
+ */
+
+/* One card, everywhere.
+   Centred in its column and narrower than the prose above it: a screen is one
+   task, so it gets one column, and a card wide enough to hold a paragraph stops
+   reading as a thing you act on. */
+.card {
+  margin: 2.5rem auto 0;
+  max-width: 26rem;
+  padding: 1.75rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+}
+
+/* The typed amount, sharing `.panel-value` with the quote beside it so a number
+   you enter and a number we tell you are set identically. It was two sizes
+   larger than everything around it, which made a form of two fields look like a
+   form of one field and an afterthought. */
+.amount-input {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: inherit;
+  font-variant-numeric: inherit;
+  letter-spacing: inherit;
+  color: var(--ink);
+  width: 100%;
+  min-width: 0;
+}
+
+.amount-input:focus {
+  outline: none;
+}
+
+.panel:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.card .ledger {
+  margin-top: 2rem;
+}
+
+/* Sits under the card, so it reads as a footnote to the action rather than
+   another thing inside it */
+.hint.centred {
+  max-width: 26rem;
+  /* Clear of the button. Sitting tight under it, the sentence read as part of
+     the control rather than as a note about it. */
+  margin: 1.75rem auto 0;
+  text-align: center;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+/* ---------------------------------------------------------------- panels --- */
+
+/*
+ * The two halves of a conversion, stacked. Each sits in its own well so the
+ * number you type and the number you get read as a pair rather than as rows in
+ * a list, which is the shape every swap and bridge interface has converged on.
+ */
+
+.field + .field {
+  margin-top: 1.25rem;
+}
+
+/* The label, and anything that acts on the field, on one line above the well */
+.field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.4375rem;
+}
+
+.field-label {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+/* The well. One height on every field, because it holds one value and nothing
+   else: a typed amount, a card number and a quote are all the same shape. */
+.panel {
+  display: flex;
+  align-items: center;
+  min-height: 3.25rem;
+  padding: 0 1.125rem;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.panel > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel-value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: var(--text-xl);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pushed to the far edge, so the unit sits in the same place whatever the
+   number in front of it is */
+.panel-unit {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink-faint);
+  letter-spacing: 0;
+}
+
+/* Secondary facts. Both rows are the same weight and colour: one being dimmer
+   than the other implied a difference in importance that is not there. */
+.meta {
+  margin: 1.25rem 0 0;
+  display: grid;
+  gap: 0.5rem;
+  font-size: var(--text-sm);
+}
+
+.meta > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.meta dt,
+.meta dd {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.meta dd {
+  font-variant-numeric: tabular-nums;
+}
+
+/* One action, so it takes the width. A button that stops short of the card
+   edge reads as one option among several. */
+button.wide {
+  display: block;
+  width: 100%;
+  margin-top: 1.5rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+
+/* ------------------------------------------------------------- breakdown --- */
+
+/*
+ * A fee, and for anyone who wants it, where the number came from.
+ *
+ * It lives on the send screen rather than beside a conversion, because that is
+ * where the fee is charged and where it needs explaining: it moves with the
+ * recipient, not with the amount, and a new account costs many times a plain
+ * transfer. A total with no derivation is something a user can only accept or
+ * refuse.
+ */
+
+.breakdown {
+  margin-top: 0.75rem;
+  font-size: var(--text-sm);
+}
+
+.breakdown summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  cursor: pointer;
+  color: var(--ink-soft);
+  list-style: none;
+  padding: 0.125rem 0;
+}
+
+.breakdown summary::-webkit-details-marker {
+  display: none;
+}
+
+.breakdown-value {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The chevron sits beside the value that expands, not at the far edge where it
+   reads as belonging to nothing */
+.breakdown summary::after {
+  content: '';
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-0.1rem);
+  transition: transform 120ms ease;
+  flex: none;
+  align-self: center;
+}
+
+.breakdown[open] summary::after {
+  transform: rotate(-135deg) translateY(-0.05rem);
+}
+
+.breakdown summary:hover {
+  color: var(--ink);
+}
+
+.breakdown .meta {
+  margin-top: 0.75rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  font-size: var(--text-xs);
+}
+
+.breakdown > .hint {
+  margin-top: 0.625rem;
+  font-size: var(--text-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .breakdown summary::after {
+    transition: none;
+  }
+}
+
+/* A cost somebody else absorbed. Struck through so its size is visible, which
+   is what makes "we pay it" mean anything. */
+.struck {
+  color: var(--ink-faint);
+  text-decoration-thickness: 1px;
+  margin-right: 0.5rem;
+}
+
+.covered {
+  color: var(--credit);
+  font-weight: 500;
+}
+
+/* Not on chain yet. Set back rather than animated: it is waiting, not working,
+   and a spinner on a row implies something is about to move that is not. */
+.entry-pending .entry-what,
+.entry-pending .entry-amount {
+  color: var(--ink-soft);
+}
+
+.entry-pending .entry-when {
+  color: var(--pending);
+}
+
+/* Turns while something is genuinely in flight. Only ever shown on a step that
+   is waiting on the network or the chain, never as decoration. */
+.spinner {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: var(--pending);
+  border-radius: 50%;
+  animation: spin 720ms linear infinite;
+  vertical-align: -0.1em;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+    border-top-color: var(--pending);
+  }
+}
+
+/* --------------------------------------------------------------- account --- */
+
+/*
+ * Which wallet, and how much is in it. The masthead is where people look to
+ * confirm they are in the right account, so it holds that rather than holding
+ * the one action that ends the session.
+ */
+
+/* Above whatever is below it. The masthead comes first in the document, so
+   without its own stacking context the activity list drew over the open menu. */
+.account {
+  position: relative;
+  z-index: 20;
+}
+
+.account-trigger {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: inherit;
+}
+
+.account-trigger:hover:not(:disabled) {
+  border-color: var(--rule-strong);
+  background: var(--paper-raised);
+}
+
+.account-balance {
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.account-address {
+  font-size: var(--text-xs);
+  color: var(--ink-faint);
+}
+
+.account-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  z-index: 30;
+  /* Exactly the width of the button it hangs from. A minimum of 15rem was
+     wider than the trigger whenever the balance was short, so the panel grew
+     leftwards out of the control that opened it. */
+  width: 100%;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+  box-shadow: 0 8px 24px color-mix(in srgb, black 30%, transparent);
+}
+
+/* Rows line up with each other, whether they are links or buttons */
+.account-menu .account-item {
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+
+.account-menu .account-item:hover {
+  color: var(--ink);
+}
+
+.account-menu a.account-item {
+  display: block;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 0.375rem;
+}
+
+/* The wordmark is a control, so it is a button, but it must not look like one */
+.wordmark-home {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.wordmark-home:hover:not(:disabled) {
+  background: none;
+  opacity: 0.8;
+}
+
+/* Progress lists and their notices line up with the card they replace */
+.card + .actions,
+.ledger.form-width {
+  max-width: 26rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* A plain field inside a panel: card numbers, account numbers, addresses. */
+/* Everything that is not an amount, set at the same size as one. A card number
+   two steps smaller than the amount above it read as a lesser question. */
+.panel-input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-xl);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.panel-input:focus {
+  outline: none;
+}
+
+.panel-hint {
+  margin: 0.5rem 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--ink-faint);
+}
+
+/* ------------------------------------------------- third party overlay --- */
+
+/*
+ * The wallet SDK draws a full-screen overlay saying "Continue in the popup
+ * window" with a Close link. Our own screen already says what is happening and
+ * offers a way out, so the overlay repeats it in someone else's voice and
+ * covers the numbers the user is checking.
+ *
+ * It carries no class, id or data attribute, so the only handle is its inline
+ * z-index, which is the maximum a browser accepts. That makes this fragile by
+ * nature: if the SDK restyles the overlay, the rule silently stops matching and
+ * the text returns. It does not stop anything working, because closing the
+ * popup window cancels the request just as the overlay's own button does.
+ */
+body > div[style*="2147483647"] {
+  display: none !important;
+}
+
+/* A caveat, not an instruction. Small, set back, and out of the way of the
+   thing it qualifies. */
+.footnote {
+  margin-top: 1.5rem;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--ink-faint);
+}
+
+/* Menu rows stack and fill, so the whole row is the target rather than the
+   few characters of text in it */
+.account-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.375rem 0;
+}
+
+/* ---------------------------------------------------------- balance sheet --- */
+
+/*
+ * Two columns, assets against liabilities and equity, because that is the
+ * comparison the page exists to make. They stack on a narrow screen, where
+ * side by side would mean two unreadable columns instead of one readable one.
+ */
+
+.sheet {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.5rem;
+  margin-top: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 40rem) {
+  .sheet {
+    grid-template-columns: 1fr;
+    gap: 2rem;
+  }
+}
+
+.sheet-heading {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin: 0;
+}
+
+/* The last row's own underline, immediately above the total's rule, drew two
+   lines with a gap between them and no meaning for either. The total's rule is
+   the one that says something, so it is the one that stays. */
+/* The last row's own underline sat immediately above the total's rule, drawing
+   two lines with a gap between them and no meaning for either. The total's rule
+   is the one that says something, so it is the one that stays.
+
+   The padding stays with it. Dropping that too pulled a wrapped hint up into
+   the rule below, so the line ran through the text it was meant to sit under. */
+.sheet .ledger li:last-child {
+  border-bottom: 0;
+}
+
+/* A second group under the first, far enough apart to read as its own */
+.sheet-group {
+  margin-top: 2rem;
+}
+
+/* A total is a conclusion, so it is ruled off from what it sums */
+.sheet-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  margin: 0;
+  padding-top: 0.875rem;
+  border-top: 2px solid var(--rule-strong);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* An attempt that added nothing. Set back rather than coloured: green would say
+   money arrived and red would say money left, and neither happened. */
+.entry-declined .entry-what,
+.entry-declined .entry-amount {
+  color: var(--ink-faint);
+}
+
+/* Sits under the ledger and pulls the next page in as it nears the viewport.
+   It keeps a height so there is something to intersect with even when the
+   message inside it is empty. */
+.ledger-more {
+  min-height: 2rem;
+  padding: 0.75rem 0;
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--ink-faint);
+}
+
+/* A step that is being worked on, as opposed to one that has not started.
+   Motion is the only honest way to say "still going" on a page whose steps can
+   each take a while. */
+.spinner {
+  display: inline-block;
+  width: 0.875rem;
+  height: 0.875rem;
+  vertical-align: -0.0625rem;
+  border: 2px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  border-top-color: var(--ink-soft);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Someone who has asked not to see motion is told the same thing by a mark that
+   holds still. The information is in the shape, not in the spinning. */
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+    border-top-color: var(--ink);
+  }
+}
+
+/* The sentence that says whether the two sides of the sheet agree. It sat tight
+   under the totals, reading as another row of the table rather than as the
+   conclusion drawn from it. */
+.sheet-verdict {
+  margin: 2rem 0 0.5rem;
+}
+
+/* Holds the masthead's shape while we find out whether anyone is signed in.
+   Sized like the two controls that can replace it, so the header does not jump
+   when the answer arrives. */
+.account-pending {
+  display: block;
+  width: 11rem;
+  height: 2.75rem;
+  border: 1px solid transparent;
+}
+
+/* The test values under a field. They are clickable, so they need to sit apart
+   from the sentence above them rather than run on from it. */
+.test-values {
+  display: block;
+  margin-top: 0.5rem;
+}
+
+.test-values button {
+  margin-right: 1rem;
+}
+
+/* What an account is for, under its name. The row already carries the number,
+   so this says why the number matters. */
+.entry-hint {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--ink-faint);
+}
+
+/* A single fact between two fields, so it needs the space a field would take
+   rather than sitting tight against the label below it. */
+.meta-inline {
+  margin: 1rem 0 1.25rem;
+}
+
+/* The one place caps are right: a three-letter control beside a field label,
+   where it reads as a button rather than as shouting. */
+.plain.max {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* The sheet is two columns, so each side is half a page wide, and a six figure
+   gas float leaves a label column too narrow to hold a word. Stacked, the row
+   reads as a statement line rather than a squeezed table. */
+.sheet .ledger li {
+  grid-template-columns: 1fr;
+  gap: 0.25rem;
+}
+
+.sheet .ledger li .entry-amount {
+  justify-self: start;
+  font-size: var(--text-lg);
+}
+
+.sheet .sheet-total {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+/* The line that closes the statement, under the two subtotals it sums. A
+   heavier rule, so a reader can tell a section total from the grand total. */
+.sheet-grand {
+  margin-top: 1.25rem;
+  border-top-width: 3px;
+  border-top-style: double;
+}
+
+/* A section heading that is not the first in its column */
+.sheet-heading.sheet-group {
+  margin-top: 2rem;
+}
+
+/* What a figure is made of, under it. Personal against business is a
+   breakdown of customer money, not two unrelated claims, and giving each a row
+   made that column twice the height of the one it is meant to balance. */
+.row-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 1rem;
+  margin-top: 0.25rem;
+}
+
+.row-parts .amount {
+  color: var(--ink-soft);
+}

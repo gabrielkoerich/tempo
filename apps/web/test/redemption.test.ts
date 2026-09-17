@@ -1,0 +1,131 @@
+// Which step of a cash out is being worked on.
+//
+// Pulled out of the markup so the answer can be asserted per status. It used to
+// live inside the JSX, where the only way to check it was to render and read
+// pixels.
+import { describe, expect, test } from 'bun:test'
+import { stepsFor } from '../src/components/RedemptionProgress'
+
+describe('a cash out in progress', () => {
+  test('tokens received, the burn is the first thing we do', () => {
+    expect(stepsFor('transfer_detected').working).toBe(1)
+  })
+
+  test('tokens arrived, the burn is the work', () => {
+    expect(stepsFor('transfer_detected').working).toBe(1)
+    expect(stepsFor('burn_pending').working).toBe(1)
+    expect(stepsFor('transfer_detected').sentTokens).toBe(true)
+  })
+
+  test('burned, the payout is the work', () => {
+    const steps = stepsFor('burned')
+    expect(steps.burned).toBe(true)
+    expect(steps.done).toBe(false)
+    expect(steps.working).toBe(2)
+  })
+
+  test('paid out, everything is done and nothing is working', () => {
+    expect(stepsFor('payout_sent')).toEqual({
+      sentTokens: true,
+      burned: true,
+      done: true,
+      working: null,
+    })
+  })
+})
+
+// A page that has stopped must not look like a page that is making progress,
+// which is the whole reason the spinner exists
+// Closing the wallet leaves a quote nobody funded. Nothing was sent and
+// nothing was charged, so the next move is the user's, not ours.
+describe('a cash out waiting on the user', () => {
+  test.each(['created', 'awaiting_transfer'] as const)('%p spins nothing', (status) => {
+    expect(stepsFor(status).working).toBeNull()
+  })
+
+  test('no step claims to have happened', () => {
+    const steps = stepsFor('awaiting_transfer')
+    expect(steps.sentTokens).toBe(false)
+    expect(steps.burned).toBe(false)
+    expect(steps.done).toBe(false)
+  })
+
+  // The distinction that matters: nothing is working here either, but for the
+  // opposite reason. One is waiting on a person, the other has given up.
+  test('it is not the same as a stalled one', () => {
+    expect(stepsFor('awaiting_transfer').working).toBeNull()
+    expect(stepsFor('expired').working).toBeNull()
+    expect(stepsFor('awaiting_transfer').sentTokens).toBe(false)
+    expect(stepsFor('burn_failed').sentTokens).toBe(true)
+  })
+})
+
+describe('a cash out that has stopped', () => {
+  test.each(['expired', 'burn_failed'] as const)('%p spins nothing', (status) => {
+    expect(stepsFor(status).working).toBeNull()
+  })
+
+  test('an expired one never received the tokens', () => {
+    expect(stepsFor('expired').sentTokens).toBe(false)
+  })
+
+  // The money did arrive, it is the burn that failed. Saying otherwise would
+  // tell someone their tokens are still theirs.
+  test('a failed burn still shows the tokens as sent', () => {
+    expect(stepsFor('burn_failed').sentTokens).toBe(true)
+    expect(stepsFor('burn_failed').burned).toBe(false)
+  })
+})
+
+describe('every status resolves', () => {
+  test.each([
+    'created',
+    'awaiting_transfer',
+    'transfer_detected',
+    'burn_pending',
+    'burned',
+    'payout_sent',
+    'burn_failed',
+    'expired',
+  ] as const)('%p produces a complete set of steps', (status) => {
+    const steps = stepsFor(status)
+    expect(typeof steps.sentTokens).toBe('boolean')
+    expect(typeof steps.burned).toBe('boolean')
+    expect(typeof steps.done).toBe('boolean')
+    expect([0, 1, 2, null]).toContain(steps.working)
+    // Nothing can be burned without having arrived, or paid without burning
+    if (steps.burned) {
+      expect(steps.sentTokens).toBe(true)
+    }
+    if (steps.done) {
+      expect(steps.burned).toBe(true)
+    }
+  })
+})
+
+// React Query prefix-matches on the first element of a key, so a singular key
+// is not reached by an invalidation of the plural one. The single-intent
+// queries were nested under the list they belong to for exactly that reason.
+describe('a pushed change reaches the intent being watched', () => {
+  const matches = (invalidated: string[], key: (string | undefined)[]) =>
+    invalidated.every((part, i) => key[i] === part)
+
+  test('the list key reaches one intent nested under it', () => {
+    expect(matches(['offramps'], ['offramps', 'intent-1'])).toBe(true)
+    expect(matches(['onramps'], ['onramps', 'intent-1'])).toBe(true)
+  })
+
+  test('a singular key is reached by nothing, which is the bug this fixes', () => {
+    expect(matches(['offramps'], ['offramp', 'intent-1'])).toBe(false)
+    expect(matches(['onramps'], ['onramp', 'intent-1'])).toBe(false)
+  })
+
+  test('it still reaches the list itself', () => {
+    expect(matches(['offramps'], ['offramps'])).toBe(true)
+  })
+
+  test('and does not reach an unrelated one', () => {
+    expect(matches(['offramps'], ['onramps', 'intent-1'])).toBe(false)
+    expect(matches(['balance'], ['activity'])).toBe(false)
+  })
+})

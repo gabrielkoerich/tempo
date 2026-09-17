@@ -1,0 +1,288 @@
+name: CI
+
+# One workflow, not two.
+#
+# A push used to start this and a separate Deploy that called it, so the whole
+# gate ran twice for every commit and the branch showed two statuses that could
+# disagree. Deploying is a job here, gated on the branch, which also means the
+# gate and the release can never drift apart.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Two apps, because Fly scopes secrets to an app rather than to a process
+# group. One app would give the api the issuer key.
+env:
+  FLY_APP: acme-usd
+  FLY_WORKER_APP: acme-usd-worker
+  FLY_CONFIG: deploy/fly.toml
+  FLY_WORKER_CONFIG: deploy/fly.worker.toml
+
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    # Tests exercise row-level locking and 78-digit numerics, neither of which
+    # SQLite has. A service container runs the real database in ~6 lines, so
+    # there is no reason to test against something weaker than production.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: acme
+          POSTGRES_PASSWORD: acme
+          POSTGRES_DB: acme_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U acme -d acme_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      TEST_DATABASE_URL: postgres://acme:acme@localhost:5432/acme_test
+      # Not a secret in CI: no real intent is ever keyed with it
+      MEMO_SECRET: ci-only-memo-secret-long-enough-to-pass
+      # The api under test, started below. Sign-in, the client contract and the
+      # security checks all speak to it over HTTP, so without one they skip, and
+      # a suite that skips its own subject reports green for anything.
+      TEST_API_URL: http://localhost:8787
+      # Same limits as production, a shorter window. The security suite has to
+      # exhaust a limit to prove it exists, and a minute-long window would then
+      # fail whatever ran next.
+      RATE_LIMIT_WINDOW_MS: '2000'
+      # Likewise: the idle-session test cannot wait half an hour. Both of these
+      # shorten a window rather than loosen a rule, so what is under test is the
+      # behaviour that ships.
+      SESSION_IDLE_MS: '4000'
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+
+      - name: Apply migrations
+        run: DATABASE_URL=$TEST_DATABASE_URL bun run acme db:migrate
+
+      # The api the HTTP tests talk to.
+      #
+      # Unbootstrapped on purpose: no token, no keys, no chain access. Every
+      # test that needs it covers authentication, request shape or rate
+      # limiting, none of which touch a chain.
+      - name: Start the api
+        run: |
+          # The admin the tenancy tests sign in as, to prove an admin gets no
+          # exemption on reads and still reaches the aggregate pages.
+          export ADMIN_ADDRESSES=0xadadadadadadadadadadadadadadadadadadadad
+          DATABASE_URL=$TEST_DATABASE_URL bun run apps/api/src/index.ts &
+          for i in $(seq 1 40); do
+            curl -sf http://localhost:8787/health >/dev/null && break
+            sleep 0.5
+          done
+          curl -sf http://localhost:8787/health
+
+      # Lint, types and tests. No chain access and no keys: every test either
+      # runs pure, against the disposable database, or against the api above.
+      - run: bun run check
+
+      - name: Build the frontend
+        run: bun --cwd apps/web run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build images
+        run: docker compose build
+
+  deploy:
+    needs: [check, docker]
+    # Only from the release branch, and never from a pull request, which can
+    # come from a fork and must not reach production secrets.
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    concurrency:
+      # One release at a time. Two overlapping ones could migrate twice.
+      group: deploy-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    # Gates who can release. GitHub holds the issuer key, so the reviewer list
+    # on this environment is the control on who can cause a mint.
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+
+      # Pinned to a tag, not to master. This job holds the deploy token, and a
+      # branch reference means whatever that branch points at today runs with it.
+      - uses: superfly/flyctl-actions/setup-flyctl@1.6
+
+      # Fail here rather than after a release. A missing secret does not stop
+      # the app booting, it stops it working, which is harder to read from logs.
+      - name: Check every secret is present
+        env:
+          REQUIRED: >-
+            DATABASE_URL MEMO_SECRET ADMIN_ADDRESSES
+            ISSUER_PRIVATE_KEY FEE_PAYER_PRIVATE_KEY
+            ACME_USD_ADDRESS ACME_USD_FROM_BLOCK ISSUER_ADDRESS
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          MEMO_SECRET: ${{ secrets.MEMO_SECRET }}
+          ADMIN_ADDRESSES: ${{ secrets.ADMIN_ADDRESSES }}
+          ISSUER_PRIVATE_KEY: ${{ secrets.ISSUER_PRIVATE_KEY }}
+          FEE_PAYER_PRIVATE_KEY: ${{ secrets.FEE_PAYER_PRIVATE_KEY }}
+          ACME_USD_ADDRESS: ${{ secrets.ACME_USD_ADDRESS }}
+          ACME_USD_FROM_BLOCK: ${{ secrets.ACME_USD_FROM_BLOCK }}
+          ISSUER_ADDRESS: ${{ secrets.ISSUER_ADDRESS }}
+        run: |
+          missing=
+          for name in $REQUIRED; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing"
+            exit 1
+          fi
+
+      # Both apps must exist before anything is pushed: the Fly registry is
+      # namespaced per app, and `secrets import` has nowhere to write otherwise.
+      - name: Create the apps if they do not exist
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          # Through env rather than interpolated into the script. Nothing here
+          # is attacker-controlled, but a value that reaches a shell as text is
+          # a value that can carry shell syntax.
+          FLY_ORG: ${{ vars.FLY_ORG || 'personal' }}
+        run: |
+          for app in "$FLY_APP" "$FLY_WORKER_APP"; do
+            if flyctl status --app "$app" >/dev/null 2>&1; then
+              echo "$app already exists"
+            else
+              flyctl apps create "$app" --org "$FLY_ORG"
+            fi
+          done
+
+      # One image, two apps.
+      #
+      # `flyctl deploy` would build on Fly's remote builder, once per app, from
+      # a cache that is cold whenever the builder machine has been reaped. This
+      # builds once here instead and deploys the same digest to both, so web,
+      # api and worker are provably the same code.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to the Fly registry
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl auth docker
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: registry.fly.io/${{ env.FLY_APP }}:${{ github.sha }}
+          # GitHub's own cache rather than the builder's. It survives between
+          # runs, so only the layers below a changed file are rebuilt, and
+          # `bun install` sits above the source copy.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # GitHub is the source of truth for secrets, Fly is a replica of it.
+      #
+      # `import` reads NAME=VALUE from stdin. `secrets set` would take them as
+      # command arguments, where the shell expands each value before exec and
+      # the real key lands in flyctl's argv, readable from the process list.
+      # Stdin is not.
+      #
+      # Nothing here reaches the log either. The step body is echoed as written,
+      # so what appears is `DATABASE_URL=$DATABASE_URL`, and the values arrive
+      # through `env` which GitHub does not print. Interpolating
+      # `${{ secrets.* }}` into the script would put them in that echo instead.
+      #
+      # `--stage` writes them without cutting a release. Without it every deploy
+      # restarts the machines twice, once for the secrets and once for the
+      # image, and the gap between runs new secrets against old code.
+      #
+      # The two sets are disjoint where it matters. The app never receives
+      # ISSUER_PRIVATE_KEY, the worker never receives FEE_PAYER_PRIVATE_KEY,
+      # and both warn at boot if they do.
+      #
+      # ADMIN_PRIVATE_KEY reaches neither. No running service reads it, so
+      # putting it here would leave the key that can pause the token sitting in
+      # a public service that has no use for it. It stays with the operator.
+      - name: Sync secrets to the web and api app
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          MEMO_SECRET: ${{ secrets.MEMO_SECRET }}
+          ADMIN_ADDRESSES: ${{ secrets.ADMIN_ADDRESSES }}
+          FEE_PAYER_PRIVATE_KEY: ${{ secrets.FEE_PAYER_PRIVATE_KEY }}
+          ACME_USD_ADDRESS: ${{ secrets.ACME_USD_ADDRESS }}
+          ACME_USD_FROM_BLOCK: ${{ secrets.ACME_USD_FROM_BLOCK }}
+          ISSUER_ADDRESS: ${{ secrets.ISSUER_ADDRESS }}
+        run: |
+          # Unquoted heredoc so the shell expands, but only into stdin. Every
+          # value is a hex string, an address or a URL, so none contains a
+          # newline that would break NAME=VALUE parsing.
+          flyctl secrets import --stage --app "$FLY_APP" <<EOF
+          DATABASE_URL=$DATABASE_URL
+          MEMO_SECRET=$MEMO_SECRET
+          ADMIN_ADDRESSES=$ADMIN_ADDRESSES
+          FEE_PAYER_PRIVATE_KEY=$FEE_PAYER_PRIVATE_KEY
+          ACME_USD_ADDRESS=$ACME_USD_ADDRESS
+          ACME_USD_FROM_BLOCK=$ACME_USD_FROM_BLOCK
+          ISSUER_ADDRESS=$ISSUER_ADDRESS
+          EOF
+
+      - name: Sync secrets to the worker app
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          MEMO_SECRET: ${{ secrets.MEMO_SECRET }}
+          ISSUER_PRIVATE_KEY: ${{ secrets.ISSUER_PRIVATE_KEY }}
+          ACME_USD_ADDRESS: ${{ secrets.ACME_USD_ADDRESS }}
+          ACME_USD_FROM_BLOCK: ${{ secrets.ACME_USD_FROM_BLOCK }}
+        run: |
+          flyctl secrets import --stage --app "$FLY_WORKER_APP" <<EOF
+          DATABASE_URL=$DATABASE_URL
+          MEMO_SECRET=$MEMO_SECRET
+          ISSUER_PRIVATE_KEY=$ISSUER_PRIVATE_KEY
+          ACME_USD_ADDRESS=$ACME_USD_ADDRESS
+          ACME_USD_FROM_BLOCK=$ACME_USD_FROM_BLOCK
+          EOF
+
+      # Postgres is a separate app we operate, deployed on its own cadence.
+      # Nothing here touches it, so a bad app release cannot take the database
+      # with it.
+      #
+      # Migrations are not a step here. They are the release command in
+      # deploy/fly.toml, which Fly runs from the new image before the release
+      # goes live and which aborts the deploy if it fails. A step after this one
+      # could only ever migrate after the new code was already serving.
+      - name: Release web and api
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          IMAGE: registry.fly.io/${{ env.FLY_APP }}:${{ github.sha }}
+        run: |
+          flyctl deploy --config "$FLY_CONFIG" --app "$FLY_APP" --image "$IMAGE"
+
+      - name: Release the worker
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          IMAGE: registry.fly.io/${{ env.FLY_APP }}:${{ github.sha }}
+        run: |
+          flyctl deploy --config "$FLY_WORKER_CONFIG" --app "$FLY_WORKER_APP" \
+            --image "$IMAGE"
+
+      # Fails the deploy on a critical finding, for example supply that no
+      # settled onramp authorized.
+      - name: Reconcile the ledger
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          flyctl ssh console --config "$FLY_CONFIG" --app "$FLY_APP" \
+            --process-group api -C "bun run apps/cli/src/index.ts admin:reconcile"

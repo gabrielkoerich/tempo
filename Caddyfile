@@ -1,0 +1,28 @@
+# Local HTTPS for development.
+#
+# The wallet SDK picks its dialog from the page protocol:
+#
+#   dialog = Dialog.isInsecureContext() ? Dialog.popup() : Dialog.iframe()
+#
+# and it treats any http: origin as insecure, localhost included. Over plain
+# HTTP you always get a popup window pointed at wallet.tempo.xyz. Over HTTPS you
+# get the embedded dialog, which is what production does.
+#
+# TLS here also makes local dev match production in two other places: the
+# session cookie gets Secure, and APP_ORIGIN is a real https origin.
+
+{
+	auto_https disable_redirects
+}
+
+localhost:8443 {
+	# Same origin as the app, mirroring what nginx does inside the web image
+	handle /api/* {
+		uri strip_prefix /api
+		reverse_proxy api:8787
+	}
+
+	handle {
+		reverse_proxy web:8080
+	}
+}

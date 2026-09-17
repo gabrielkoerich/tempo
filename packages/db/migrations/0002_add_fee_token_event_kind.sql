@@ -1,0 +1,1 @@
+ALTER TYPE "public"."token_event_kind" ADD VALUE 'fee';

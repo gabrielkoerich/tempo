@@ -1,0 +1,42 @@
+# The worker runs as its own Fly app, and the reason is the issuer key.
+#
+# Fly secrets are scoped to an app, not to a process group. Running the worker
+# alongside web and api would hand every machine every secret, so the api would
+# hold ISSUER_PRIVATE_KEY and the worker would hold ADMIN_PRIVATE_KEY. Both
+# services warn on exactly that at boot, because the separation is the point:
+# no bug in the public service should be able to mint.
+#
+# Splitting costs nothing here. The shared-origin argument in fly.toml is about
+# a session cookie, and the worker serves no traffic at all.
+
+app = "acme-usd-worker"
+primary_region = "iad"
+
+[build]
+  dockerfile = "../Dockerfile"
+
+[processes]
+  worker = "bun run apps/worker/src/index.ts"
+
+# No [http_service] and no ports. The worker holds the only key that can create
+# supply, so it is reachable from nothing.
+
+[env]
+  TEMPO_RPC_URL = "https://rpc.moderato.tempo.xyz"
+
+# Secrets, set by the deploy workflow from GitHub. Note what is absent:
+#   DATABASE_URL           the same database the api reads
+#   MEMO_SECRET            must match the api, or no memo ever matches
+#   ISSUER_PRIVATE_KEY     the only key that can mint or burn
+#   ACME_USD_ADDRESS       which token to index
+#   ACME_USD_FROM_BLOCK    where its history starts
+#
+# Deliberately not set here: ADMIN_PRIVATE_KEY and FEE_PAYER_PRIVATE_KEY. The
+# worker cannot grant itself roles, pause the token, or sponsor a fee.
+
+# One machine. Two would both claim work; SKIP LOCKED makes that safe rather
+# than wrong, but there is nothing to gain from it at this volume.
+[[vm]]
+  processes = ["worker"]
+  size = "shared-cpu-1x"
+  memory = "512mb"

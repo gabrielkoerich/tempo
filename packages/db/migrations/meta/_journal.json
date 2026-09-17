@@ -1,0 +1,97 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1789599509608,
+      "tag": "0000_create_initial_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1789599559512,
+      "tag": "0001_add_config_table",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1789626058518,
+      "tag": "0002_add_fee_token_event_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1789658917885,
+      "tag": "0003_add_submissions_table",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1789681583187,
+      "tag": "0004_add_offramp_received_amount",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1789743556871,
+      "tag": "0005_widen_cents_to_bigint",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1789763097769,
+      "tag": "0006_drop_config_table",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1789765850211,
+      "tag": "0007_wet_beast",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1789773113463,
+      "tag": "0008_lonely_mach_iv",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1789782327167,
+      "tag": "0009_luxuriant_terrax",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1789835042397,
+      "tag": "0010_mark_charge_attempts",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1789836263119,
+      "tag": "0011_shared_rate_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1789838393576,
+      "tag": "0012_record_sponsorship_cost",
+      "breakpoints": true
+    }
+  ]
+}

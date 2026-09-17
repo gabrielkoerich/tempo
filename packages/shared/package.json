@@ -1,0 +1,22 @@
+{
+  "name": "@acme/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./chain": "./src/chain.ts",
+    "./money": "./src/money.ts",
+    "./memo": "./src/memo.ts",
+    "./env": "./src/env.ts",
+    "./intents": "./src/intents.ts",
+    "./deployment": "./src/deployment.ts",
+    "./payments": "./src/payments.ts",
+    "./log": "./src/log.ts",
+    "./contracts": "./src/contracts.ts"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/hashes": "^1.8.0",
+    "viem": "^2.56.3"
+  }
+}

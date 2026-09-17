@@ -1,0 +1,91 @@
+server {
+  # 8080, not 80: the image runs as a non-root user and cannot bind a
+  # privileged port. Fly and compose publish the public port onto this one.
+  listen 8080;
+  server_name _;
+  root /usr/share/nginx/html;
+
+  # Resolve the upstream per request, not once at startup.
+  #
+  # nginx resolves a literal proxy_pass host when it loads the config and then
+  # caches it forever. That fails twice here: web refuses to start if api is not
+  # up yet, and it keeps talking to a dead address after api restarts on a new
+  # IP, which Fly machines do whenever they are replaced or resumed. Putting the
+  # upstream in a variable defers the lookup to request time.
+  resolver ${NGINX_RESOLVER} valid=10s ipv6=on;
+
+  # Metrics carry reserve balances and customer liabilities. Fly's Prometheus
+  # scrapes the api machine directly over the private network, so nothing has to
+  # reach them through here.
+  location = /api/metrics {
+    return 404;
+  }
+
+  # Same origin as the SPA. Keeping the API under this hostname is what lets the
+  # SameSite=Lax session cookie work, and removes CORS entirely.
+  location /api/ {
+    # A variable proxy_pass drops the URI, so the /api prefix is stripped here
+    # instead of by a trailing slash.
+    set $upstream "http://${API_UPSTREAM}";
+    rewrite ^/api/(.*)$ /$1 break;
+    proxy_pass $upstream;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    # The relay holds a websocket to Tempo and streams responses back
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 120s;
+  }
+
+  # The event stream, which must not be buffered or timed out.
+  #
+  # nginx buffers a proxied response by default, so events would sit in the
+  # buffer instead of reaching the browser. The read timeout has to outlast the
+  # heartbeat, or an idle stream is cut every two minutes and EventSource spends
+  # its life reconnecting.
+  location /api/events {
+    # `set` is scoped to its location, so this cannot be inherited from /api/
+    set $upstream "http://${API_UPSTREAM}";
+    rewrite ^/api/(.*)$ /$1 break;
+    proxy_pass $upstream;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection '';
+    proxy_buffering off;
+    proxy_cache off;
+    chunked_transfer_encoding off;
+    proxy_read_timeout 1h;
+  }
+
+  # Sourcemaps are never served, whatever a build emits.
+  #
+  # `build.sourcemap` is false, so none is produced; this is the second half of
+  # that, because a map is four megabytes of annotated TypeScript and the
+  # comments in it say where every guard is and why. Without this a `.map`
+  # request falls through to the app shell and answers 200, which reads as a
+  # map that happened to be empty.
+  location ~* \.map$ {
+    return 404;
+  }
+
+  # Single-page app: unknown paths resolve to the shell, not a 404
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+
+  location ~* \.(js|css|woff2?|svg|png)$ {
+    expires 1y;
+    add_header Cache-Control "public, immutable";
+  }
+
+  # index.html must never be cached, or a deploy leaves stale asset references
+  location = /index.html {
+    add_header Cache-Control "no-store";
+  }
+}

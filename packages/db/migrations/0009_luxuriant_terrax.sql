@@ -1,0 +1,1 @@
+ALTER TABLE "users" ALTER COLUMN "account_type" DROP NOT NULL;

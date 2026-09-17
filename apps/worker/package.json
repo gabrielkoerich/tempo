@@ -1,0 +1,10 @@
+{
+  "name": "@acme/worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@acme/db": "workspace:*",
+    "@acme/shared": "workspace:*",
+    "viem": "^2.56.3"
+  }
+}

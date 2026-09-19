@@ -61,7 +61,7 @@ stateDiagram-v2
 
 `burned` commits before any payout, so ACME never pays out against supply that still exists. `burn_failed` is retryable because the issuer holds the tokens and they still exist.
 
-Note what is missing from the second diagram. Nothing returns from `payout_sent`, and nothing skips from `transfer_detected` to `payout_sent`. The burn is not an optimisation on the way to paying someone; it is the thing that makes paying them safe.
+Note what is missing from the second diagram. Nothing returns from `payout_sent`, and nothing skips from `transfer_detected` to `payout_sent`. The burn is what makes the payout safe, so it cannot be skipped.
 
 ## Topology
 
@@ -114,15 +114,15 @@ The Tempo docs say to use different addresses for different roles. There are thr
 
 The split makes a leak survivable. The issuer key mints and burns but cannot grant roles. A compromised worker is cut off by the admin key revoking `ISSUER_ROLE`. Bootstrap asserts this and fails if the issuer ever holds `DEFAULT_ADMIN_ROLE`.
 
-Least privilege reaches the container boundary, and the api now sits at zero: no issuer key, so no bug in the public service can mint; no admin key, so it cannot pause or grant a role; and no fee payer, so it signs nothing at all. `worker` gets only the issuer key. Both warn at boot if any key reaches them anyway.
+Least privilege reaches the container boundary. The api holds no key: it cannot mint, cannot pause or grant a role, and signs nothing. `worker` gets only the issuer key. Both warn at boot if any key reaches them anyway.
 
-Sponsorship is what the api used to hold a key for, and it is gone. It could only fire for a user whose AcmeUSD was smaller than a fee, which is dust: a new account holds nothing and needs no gas, because the first mint is ACME's own transaction and ACME pays it, and after that they always have AcmeUSD. It also could not fire at all, since a wallet signs and submits through its own provider and the relay never sees the send. A signing key in a public service, for a feature serving dust that does not work, is the wrong side of every trade.
+Sponsorship is what the api used to hold a key for, and it is gone. It could only fire for a user holding less AcmeUSD than one fee. That is dust. A new account holds nothing and needs no gas, since the first mint is ACME's own transaction, and after it they always hold AcmeUSD. It also could not fire at all, since a wallet signs and submits through its own provider and the relay never sees the send. A signing key in a public service, for a feature that serves dust and does not fire, is not worth it.
 
 The issuer address doubles as the redemption address. Burning needs `ISSUER_ROLE` over the caller's own balance. Redeemed tokens must land somewhere that can burn them.
 
 **We never hold a passkey, or anything derived from one.** The wallet owns the credential and the browser signs with it. A SIWE signature arrives and the address is recovered from it, so there is no key material, no credential id, and nothing to lose if the session store is emptied.
 
-**The admin key is not deployed at all.** No running service holds the key that can pause the token or grant a role. That is only possible because pausing is a CLI action: a button would have meant the key sitting warm in the API, a standing risk traded for saving an operator a terminal. For a control used in an emergency by someone who already has operator access, that is the wrong way round.
+**The admin key is not deployed at all.** No running service holds the key that can pause the token or grant a role. That is only possible because pausing is a CLI action: a button would have meant the key sitting warm in the API, a standing risk traded for saving an operator a terminal. Whoever needs it in an emergency already has operator access.
 
 If it ever needs to reach a page, it belongs behind an HSM or a multisig rather than an environment variable. Tempo supports native multisig accounts.
 
@@ -574,7 +574,7 @@ The first implementation ran the WebAuthn ceremony itself. It worked, but it mea
 
 Delegating removes that class of problem. It also gives users an account that works in any Tempo app.
 
-That buys a hard dependency on a service we do not run, plus an extra sign-in step. Connecting proves nothing to our backend, so the wallet signs a SIWE challenge and we bind the verified address to a session.
+That buys a hard dependency on a service we do not run, plus an extra sign-in step. Connecting proves nothing to our backend, so the wallet signs a SIWE challenge and we bind that address to a session.
 
 SIWE domain binding is pinned to an explicit origin, not the request `Host` header. The SDK refuses to start otherwise. A header an attacker controls is not a security boundary.
 
@@ -622,7 +622,7 @@ It is still one service too many here. One database means one backup story, one 
 
 The trigger for moving is not user count. It is write amplification. A rate limit write now sits in front of every request, against the database that holds the money, and that coupling is what eventually forces the split.
 
-Updates are pushed, not polled. This was the one place the measurement argued the other way: polling cost an idle wallet 21 requests every 30 seconds, and a watched redemption about 13 every 20, which is enough to make a browser feel slow for data that changes a few times a day. The worker already sees every settlement and `LISTEN/NOTIFY` already carries signals between services, so the api holds a stream per session and pushes "something changed" for the client to refetch. Idle now costs nothing.
+Updates are pushed, not polled. Here the measurement argued the other way. Polling cost an idle wallet 21 requests every 30 seconds, and a watched redemption about 13 every 20. That is a lot of traffic for data that changes a few times a day. The worker already sees every settlement and `LISTEN/NOTIFY` already carries signals between services, so the api holds a stream per session and pushes "something changed" for the client to refetch. Idle now costs nothing.
 
 The price was paid in operational detail rather than in code: a long-lived connection per tab, `proxy_buffering off` in nginx, a 25 second heartbeat to keep intermediaries from closing an idle stream, and an api machine that can no longer suspend. The event names what changed and never carries the data, so nothing on the wire needs authorising and a missed signal costs latency rather than correctness.
 
@@ -646,7 +646,7 @@ Redis would be a better fit for this one thing: `INCR` with a native TTL is the 
 
 So the roles are split. NOTIFY is a doorbell and buys latency; the poll is load-bearing and buys correctness; `SKIP LOCKED` makes it safe when both fire at once, or when two workers race. Deleting the `pg.listen` block would only make the app feel slower. Deleting the poll would lose money to a restart.
 
-Two properties of NOTIFY are worth having anyway. It fires on commit, not on call, so the worker cannot be woken for an intent that rolled back. And identical notifications in one transaction collapse, so ten onramps committing together wake it once.
+NOTIFY has two useful properties anyway. It fires on commit, not on call, so the worker cannot be woken for an intent that rolled back. And identical notifications in one transaction collapse, so ten onramps committing together wake it once.
 
 A real broker, SQS or Pub/Sub or Redis Streams or Kafka, would buy durable delivery, consumer offsets to resume from, retries and a dead-letter queue, fan-out to more than one consumer, and backpressure. Every one of those is a thing this design hand-rolls or does without: the retry cap and backoff live in `claimNext`, the dead-letter queue is `mint_failed` past its cap plus a reconciler check, and there is no fan-out because there is one consumer.
 
@@ -686,7 +686,7 @@ Supply is created only by a settled payment, which holds at the moment of mintin
 
 Somebody is then left with no dollars, no tokens to burn, and a reserve that no longer covers supply. Who that is depends on the provider contract rather than on anything here: a payment processor may carry the loss, or push it back, and 3-D Secure moves it to the issuing bank. The ordering is what makes the loss possible at all, because the irreversible half happens first by design, and the ordering that makes a crash safe is the same ordering that makes a chargeback profitable.
 
-It is detected. A chargeback is a reserve debit with no matching burn, so `under_reserved` fires on the next reconcile and the admin page stops agreeing with itself. That is worth having and is not a defence: it reports a loss that already happened.
+It is detected. A chargeback is a reserve debit with no matching burn, so `under_reserved` fires on the next reconcile and the admin page stops agreeing with itself. That detects, it does not prevent: it reports a loss that already happened.
 
 The token cannot help, which is worth knowing before anyone reaches for it. There is no per-address freeze: `burnAt` is not on Moderato, verified by `BURN_AT_ROLE()` reverting, and `burnBlocked` needs a policy-block mechanism this token does not expose. `pause` exists and is the wrong instrument, since it halts every holder to deal with one card. Timing settles it anyway: a chargeback arrives weeks or months later, by which point the tokens have moved, which is the entire point of the fraud.
 
@@ -740,7 +740,7 @@ The tests are the part worth keeping. Every earlier authorization test asked wha
 
 **Chosen:** `Dialog.popup()` in `wagmi.config.ts`.
 
-Left alone the SDK mounts an iframe on a secure origin, and `wallet.tempo.xyz` answers that frame with `X-Frame-Options: DENY`. Sign-in was a dead button on the deployed site while working locally over plain HTTP, which is the worst shape for a bug: the thing that triggers it is the thing that makes production production.
+Left alone the SDK mounts an iframe on a secure origin, and `wallet.tempo.xyz` answers that frame with `X-Frame-Options: DENY`. Sign-in was a dead button on the deployed site while working locally over plain HTTP, so only production triggered it.
 
 The passkey ceremony runs on `wallet.tempo.xyz` either way, so it is HTTPS whatever serves this app.
 

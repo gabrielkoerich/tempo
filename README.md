@@ -47,7 +47,7 @@ Adding money and cashing out are mirror images, and the ordering is the safety p
 - *Adding money* records the intent, takes the payment, and only then authorizes a mint. The API cannot mint, so the worker does it and the indexer confirms it from the chain. Money exists before tokens do.
 - *Cashing out* is the reverse. ACME cannot move first, because the tokens belong to the user and only their wallet can authorize the transfer. So the user sends tokens with a hashed memo identifying the redemption, the worker matches it, burns, and only then releases dollars. Tokens are burned before dollars leave.
 
-A redemption settles only from the wallet that quoted it. That address is pinned when the quote is made, shown in the app, and checked again by the relay before the transaction is broadcast, because a chain transfer cannot be undone and tokens sent from the wrong wallet have to be returned by hand.
+A redemption settles only from the wallet that quoted it. The address is pinned at quote time, shown in the app, and checked again by the relay before broadcast. A chain transfer cannot be undone, so tokens from the wrong wallet come back by hand.
 
 A database transaction and a chain transaction cannot be committed together. Doing the irreversible step second means a crash between them is always recoverable in the safe direction.
 
@@ -286,7 +286,7 @@ Signing in sets an `HttpOnly; Secure; SameSite=Lax` cookie. Two clocks bound it:
 
 The idle marker is written at most once every two minutes, which keeps the timeout accurate to within that interval without a database write on every request.
 
-A session on its own cannot move money. No access key is requested at connect time, so every transfer needs a fresh passkey from the wallet. What a stolen cookie exposes is a balance and a history, which is why the timeout is worth having and why it is not the only thing standing between an attacker and the funds.
+A session on its own cannot move money. No access key is requested at connect time, so every transfer needs a fresh passkey from the wallet. A stolen cookie exposes a balance and a history, nothing more.
 
 ## If something looks wrong
 

@@ -24,7 +24,7 @@ Two things deploy, and they deploy differently.
 
 On merge the workflow runs the gate, syncs secrets, builds one image, releases web, api and worker from it, migrates, and reconciles. `just deploy` triggers the same workflow without a push; `just deploy-watch` follows it.
 
-It refuses to release if a secret is missing. An absent secret does not stop the app booting, it stops it working, which is far harder to read from logs.
+It refuses to release if a secret is missing. An absent secret does not stop the app booting, only working, which is harder to diagnose.
 
 Store these as repository secrets:
 

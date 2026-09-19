@@ -17,7 +17,7 @@ Reasoning and measurements live in `docs/DESIGN.md`. This file tracks the build.
 | Decision | Choice |
 |---|---|
 | Structure | Vite SPA + Hono API + worker + Postgres, docker-compose |
-| Liabilities | Retail vs business, tagged at signup |
+| Liabilities | Retail vs business, from the provider at first payment, written once |
 | Fees | Users pay in AcmeUSD, charged on top. No sponsorship |
 | Offramp | `transferWithMemo` → indexer matches → issuer burns → USD released |
 | Client ↔ chain | All traffic via our `/rpc` relay. Browser never reaches Tempo |

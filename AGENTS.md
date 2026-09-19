@@ -1,6 +1,6 @@
 # AcmeUSD
 
-Stablecoin issuer on Tempo. Global rules live in `~/.claude/CLAUDE.md`; this file holds what is specific to this repo.
+Stablecoin issuer on Tempo.
 
 ## The invariant
 
@@ -40,3 +40,24 @@ Tests need `TEST_DATABASE_URL` pointing at `acme_test`. They refuse to run again
 | `docs/PLAN.md` | the build log, what is done and what is not |
 
 One idea lives in one file. If it is already written somewhere, link it.
+
+## Writing
+
+Write for an experienced developer. Do not hand-hold, do not explain what they already know.
+
+- Say it once. If an idea is in the document, link it, do not restate it in other words.
+- One line per decision: what it is, why, what it cost.
+- Name the rejected alternative. A decision without one is an assertion.
+- No throat-clearing ("worth noting", "not arbitrary") and no aphorisms closing a paragraph.
+- Short sentences, active voice, one idea per word. Tables for reference, prose for reasoning.
+- Verify every claim against the code before writing it. A doc that contradicts the code is worse than none.
+
+Same rules in chat: lead with the answer and stop. No recap of what was just done.
+
+## Commits
+
+Subject line only, no body. Reasoning goes in the docs. Do not add Claude as co-author or add any trailer.
+
+## Comments
+
+One line, no trailing dot, commas not semicolons. Only when the *why* is non-obvious. Never restate what the code does. If the code is unclear, fix the code.

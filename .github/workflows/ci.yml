@@ -7,7 +7,10 @@ name: CI
 # disagree. Deploying is a job here, gated on the branch, which also means the
 # gate and the release can never drift apart.
 on:
+  # Only master. A branch with an open pull request is covered by
+  # `pull_request`, and an unfiltered `push` would run the whole gate twice
   push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
@@ -104,16 +107,17 @@ jobs:
   deploy:
     needs: [check, docker]
     # Only from the release branch, and never from a pull request, which can
-    # come from a fork and must not reach production secrets.
+    # come from a fork and must not reach the deploy secrets.
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     concurrency:
       # One release at a time. Two overlapping ones could migrate twice.
-      group: deploy-production
+      group: deploy-demo
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    # Gates who can release. GitHub holds the issuer key, so the reviewer list
-    # on this environment is the control on who can cause a mint.
-    environment: production
+    # Where a reviewer list would go. None is set, so any push to master
+    # releases. GitHub holds the issuer key, so adding reviewers here is what
+    # would gate who can cause a mint.
+    environment: demo
     steps:
       - uses: actions/checkout@v7
 

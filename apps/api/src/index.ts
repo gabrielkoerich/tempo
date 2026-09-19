@@ -9,7 +9,6 @@ import { PATH_USD } from '@acme/shared/chain'
 import { readDeployment } from '@acme/shared/deployment'
 import { createLogger } from '@acme/shared/log'
 import { memoKeys, requireMemoSecret } from '@acme/shared/memo'
-import { privateKeyToAccount } from 'viem/accounts'
 import { createClient, http } from 'viem/tempo'
 import { createApp } from './app.js'
 import { narrowChain } from './chain.js'
@@ -26,7 +25,13 @@ const port = Number(process.env.PORT ?? 8787)
 const walletHost = process.env.TEMPO_WALLET_HOST ?? 'https://wallet.tempo.xyz'
 // SIWE pins the challenge to this origin. If it does not match where the app is
 // actually served, sign-in fails, so it is explicit rather than inferred.
-const appOrigin = process.env.APP_ORIGIN ?? 'http://localhost:5173'
+// Comma separated, so one deployment can answer on both http and TLS locally.
+// The first is canonical: SIWE pins its challenge to exactly one origin.
+const allowedOrigins = (process.env.APP_ORIGIN ?? 'http://localhost:5173')
+  .split(',')
+  .map((entry) => entry.trim())
+  .filter(Boolean)
+const appOrigin = allowedOrigins[0] ?? 'http://localhost:5173'
 const rpcUrl = process.env.TEMPO_RPC_URL ?? 'https://rpc.moderato.tempo.xyz'
 const adminAddresses = (process.env.ADMIN_ADDRESSES ?? '')
   .split(',')
@@ -38,6 +43,10 @@ const adminAddresses = (process.env.ADMIN_ADDRESSES ?? '')
 // grant a role.
 if (process.env.ADMIN_PRIVATE_KEY) {
   log.warn('ADMIN_PRIVATE_KEY is set on a server; it belongs only to the operator')
+}
+
+if (process.env.FEE_PAYER_PRIVATE_KEY) {
+  log.warn('FEE_PAYER_PRIVATE_KEY is set and no longer used; the api signs nothing')
 }
 
 if (process.env.ISSUER_PRIVATE_KEY) {
@@ -57,20 +66,13 @@ const app = createApp({
   chain: narrowChain(chain),
   walletHost,
   appOrigin,
+  allowedOrigins,
   adminAddresses,
   rateLimitWindowMs: process.env.RATE_LIMIT_WINDOW_MS
     ? Number(process.env.RATE_LIMIT_WINDOW_MS)
     : undefined,
   sessionIdleMs: process.env.SESSION_IDLE_MS ? Number(process.env.SESSION_IDLE_MS) : undefined,
   rpcUrl,
-  feePayerPrivateKey: process.env.FEE_PAYER_PRIVATE_KEY as `0x${string}` | undefined,
-  // The address only, so the admin page can show what float is left without the
-  // key going anywhere near it
-  feePayerAddress: process.env.FEE_PAYER_PRIVATE_KEY
-    ? (privateKeyToAccount(
-        process.env.FEE_PAYER_PRIVATE_KEY as `0x${string}`,
-      ).address.toLowerCase() as `0x${string}`)
-    : undefined,
   // Postgres NOTIFY wakes the worker immediately; it also polls as a fallback
   notifyWorker: async (channel) => {
     await pg.notify(channel, '')
@@ -87,8 +89,5 @@ log.info(`  origin ${appOrigin}`)
 log.info(`  token  ${deployment.tokenAddress ?? '(run: acme token:create)'}`)
 log.info(`  admins ${adminAddresses.length}`)
 log.info(`  relay  /rpc -> ${rpcUrl}`)
-log.info(
-  `  sponsor ${process.env.FEE_PAYER_PRIVATE_KEY ? 'enabled' : 'disabled (no FEE_PAYER_PRIVATE_KEY)'}`,
-)
 
 export default { port, fetch: app.fetch }

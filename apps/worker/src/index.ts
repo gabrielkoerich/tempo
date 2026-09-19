@@ -2,18 +2,11 @@
 // that drops silently is the one failure a subscription cannot report itself.
 // Holds the issuer key only, so it cannot grant roles or pause.
 
-import {
-  collectExpiredKv,
-  collectExpiredRateLimits,
-  createDatabase,
-  publishChange,
-  submissions,
-} from '@acme/db'
+import { collectExpiredKv, collectExpiredRateLimits, createDatabase, publishChange } from '@acme/db'
 import { CONFIRMATIONS, PATH_USD } from '@acme/shared/chain'
 import { readDeployment } from '@acme/shared/deployment'
 import { createLogger } from '@acme/shared/log'
 import { memoKeys, requireMemoSecret } from '@acme/shared/memo'
-import { and, inArray, isNull } from 'drizzle-orm'
 import type { Address } from 'viem'
 import { type Burner, expireOfframps, processOfframps, resolveStaleBurns } from './burner.js'
 import { createChainClients } from './chain.js'
@@ -45,6 +38,11 @@ const WORK_POLL_MS = 3_000
 const COLD_START_LOOKBACK = 50_000n
 // How often to re-read recent history, and how far back to go
 const AUDIT_INTERVAL_MS = 10 * 60_000
+// Rows expire over hours and nothing reads one once it has, so collecting is
+// housekeeping rather than work. In the work loop it ran every three seconds,
+// which is a delete against two hot tables twelve hundred times an hour to
+// reclaim what a day produces.
+const COLLECT_INTERVAL_MS = 15 * 60_000
 const AUDIT_WINDOW = 1_000n
 
 const { db, sql: pg } = createDatabase(databaseUrl)
@@ -116,17 +114,6 @@ log.info(`  issuer ${clients.account.address}`)
 log.info(`  rpc    ${rpcUrl}`)
 log.info(`  token  ${tokenAddress ?? '(none yet)'}`)
 
-// Closing this loop lets the reconciler flag submissions that never arrive
-async function markConfirmed(txHashes: readonly string[]) {
-  if (txHashes.length === 0) {
-    return
-  }
-  await db
-    .update(submissions)
-    .set({ confirmedAt: new Date() })
-    .where(and(inArray(submissions.txHash, [...txHashes]), isNull(submissions.confirmedAt)))
-}
-
 // Catch up from wherever we left off to the confirmed head
 async function catchUp(token: Address): Promise<void> {
   const head = await clients.http.getBlockNumber()
@@ -139,9 +126,8 @@ async function catchUp(token: Address): Promise<void> {
   if (from > target) {
     return
   }
-  const { events, txHashes } = await ingestRange(db, clients.http, token, keys, from, target)
+  const { events } = await ingestRange(db, clients.http, token, keys, from, target)
   if (events > 0) {
-    await markConfirmed(txHashes)
     log.info(`backfilled ${events} event(s) through block ${target}`)
   }
 }
@@ -194,6 +180,19 @@ async function announce(events: readonly { fromAddress: string; toAddress: strin
   }
 }
 
+// Expired sessions, and rate limit windows nobody will read again. Neither
+// affects correctness, which is exactly why the kv sweep went years of rows
+// without anyone noticing it was never called.
+async function collect() {
+  const [sessions, windows] = await Promise.all([
+    collectExpiredKv(db),
+    collectExpiredRateLimits(db),
+  ])
+  if (sessions > 0 || windows > 0) {
+    log.info('collected expired rows', { sessions, windows })
+  }
+}
+
 async function runWork(token: Address) {
   if (working || stopping) {
     return
@@ -240,14 +239,6 @@ async function runWork(token: Address) {
       )
     }
 
-    // Rows outlive their window, since nothing reads one once the window has
-    // moved on. Cheaper here than a delete on every request.
-    await collectExpiredRateLimits(db)
-    const staleKv = await collectExpiredKv(db)
-    if (staleKv > 0) {
-      log.info('collected expired sessions and challenges', { count: staleKv })
-    }
-
     const expired = await expireOfframps(db)
     if (expired > 0) {
       log.info(`expired ${expired} unfunded redemption(s)`)
@@ -286,7 +277,6 @@ async function main(token: Address) {
         )
         // null: the sweep owns the cursor, see ingest
         await ingest(db, events, null, blockTimes)
-        await markConfirmed(events.map((event) => event.txHash))
         await announce(events)
         log.info(`live: ${events.length} event(s) at block ${highest}`)
       } catch (error) {
@@ -304,6 +294,13 @@ async function main(token: Address) {
     }
     catchUp(token).catch((error) => log.error('safety sweep failed', { error: error }))
   }, SAFETY_SWEEP_MS)
+
+  const collector = setInterval(() => {
+    if (stopping) {
+      return
+    }
+    collect().catch((error) => log.error('collection failed', { error: error }))
+  }, COLLECT_INTERVAL_MS)
 
   // Repair anything already indexed, which the forward-only sweep cannot see
   const auditor = setInterval(() => {
@@ -324,6 +321,7 @@ async function main(token: Address) {
   }, WORK_POLL_MS)
 
   await runWork(token)
+  await collect().catch((error) => log.error('collection failed', { error: error }))
 
   const shutdown = async () => {
     if (stopping) {
@@ -333,6 +331,7 @@ async function main(token: Address) {
     log.info('shutting down')
     clearInterval(sweep)
     clearInterval(auditor)
+    clearInterval(collector)
     clearInterval(work)
     unwatch()
     await pg.end()

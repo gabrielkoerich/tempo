@@ -5,3 +5,7 @@ dist/
 .env.*
 !.env.example
 .DS_Store
+
+# The take-home brief, kept locally but not published
+docs/assignment.md
+docs/VIDEO.md

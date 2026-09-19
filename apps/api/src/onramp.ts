@@ -1,10 +1,8 @@
 import { type Database, onramps, reserveEntries, users } from '@acme/db'
 import { assertOnrampTransition } from '@acme/shared/intents'
-import { encodeMemo, type MemoKeys } from '@acme/shared/memo'
 import { centsToTokenAmount, cents as toCents } from '@acme/shared/money'
 import { describeFailure, type Instrument, type RailId, railFor } from '@acme/shared/payments'
 import { and, desc, eq, isNull } from 'drizzle-orm'
-import type { Hex } from 'viem'
 
 // Guards against fat-fingered amounts in a demo; a real rail would tier this
 const MIN_CENTS = 100
@@ -217,9 +215,4 @@ export async function listOnramps(
     .where(eq(onramps.userId, userId))
     .orderBy(desc(onramps.createdAt))
     .limit(limit)
-}
-
-// The memo that ties this intent to its on-chain mint
-export function onrampMemo(id: string, keys: MemoKeys): Hex {
-  return encodeMemo(id, keys)
 }

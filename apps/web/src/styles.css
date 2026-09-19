@@ -944,18 +944,7 @@ body > div[style*="2147483647"] {
  */
 
 .sheet {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2.5rem;
   margin-top: 1rem;
-  align-items: start;
-}
-
-@media (max-width: 40rem) {
-  .sheet {
-    grid-template-columns: 1fr;
-    gap: 2rem;
-  }
 }
 
 .sheet-heading {
@@ -986,16 +975,74 @@ body > div[style*="2147483647"] {
 }
 
 /* A total is a conclusion, so it is ruled off from what it sums */
+/* One right edge for every figure. Line items and totals had a column each,
+   which put their right edges forty pixels apart and read as two things that
+   failed to line up rather than two kinds of number. A total is marked by its
+   weight and the rule above it instead. */
+.sheet .ledger li,
 .sheet-total {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, auto);
   align-items: baseline;
-  gap: 1rem;
-  margin: 0;
-  padding-top: 0.875rem;
-  border-top: 2px solid var(--rule-strong);
+  gap: 0.25rem 1.25rem;
+}
+
+.sheet .ledger li {
+  padding: 0.5rem 0;
+  border-bottom: 0;
+}
+
+.sheet .ledger li:first-child {
+  border-top: 0;
+}
+
+/* The rule that closes a group sits under its last line, the way a statement
+   underlines the figure above a total */
+.sheet .ledger li.before-total .line-amount {
+  border-bottom: 1px solid var(--rule-strong);
+  padding-bottom: 0.25rem;
+}
+
+.sheet .line-amount,
+.sheet .total-amount {
+  grid-column: 2;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Beside the label, not under it. A line each doubled the height of a
+   statement that is meant to be read at a glance. */
+.row-hint {
+  margin-left: 0.5rem;
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--ink-faint);
+}
+
+/* The split under customer accounts, which is data rather than a note */
+.sheet .ledger li .entry-when {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.sheet .ledger li .total-amount,
+.sheet-total .line-amount {
+  display: none;
+}
+
+.sheet .ledger li .entry-when:empty {
+  display: none;
+}
+
+.sheet-total {
+  margin: 0.5rem 0 0;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* Indented, because a total is a conclusion about the lines above it */
+.sheet-total > span:first-child {
+  padding-left: 1.5rem;
 }
 
 /* An attempt that added nothing. Set back rather than coloured: green would say
@@ -1052,6 +1099,13 @@ body > div[style*="2147483647"] {
   margin: 2rem 0 0.5rem;
 }
 
+/* The books agree. Same shape as the warning it replaces, so the sentence does
+   not move when the answer changes, and the colour is what differs. */
+.notice.agrees {
+  border-left-color: var(--credit);
+  color: var(--ink-soft);
+}
+
 /* Holds the masthead's shape while we find out whether anyone is signed in.
    Sized like the two controls that can replace it, so the header does not jump
    when the answer arrives. */
@@ -1097,31 +1151,23 @@ body > div[style*="2147483647"] {
   letter-spacing: 0.04em;
 }
 
-/* The sheet is two columns, so each side is half a page wide, and a six figure
-   gas float leaves a label column too narrow to hold a word. Stacked, the row
-   reads as a statement line rather than a squeezed table. */
-.sheet .ledger li {
-  grid-template-columns: 1fr;
-  gap: 0.25rem;
-}
-
-.sheet .ledger li .entry-amount {
-  justify-self: start;
-  font-size: var(--text-lg);
-}
-
-.sheet .sheet-total {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.25rem;
-}
 
 /* The line that closes the statement, under the two subtotals it sums. A
    heavier rule, so a reader can tell a section total from the grand total. */
 .sheet-grand {
-  margin-top: 1.25rem;
-  border-top-width: 3px;
-  border-top-style: double;
+  margin-top: 1.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+}
+
+.sheet-grand > span:first-child {
+  padding-left: 0;
+}
+
+.sheet-grand .total-amount {
+  border-top: 1px solid var(--rule-strong);
+  border-bottom: 3px double var(--rule-strong);
+  padding: 0.25rem 0;
 }
 
 /* A section heading that is not the first in its column */

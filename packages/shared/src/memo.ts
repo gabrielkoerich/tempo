@@ -4,44 +4,19 @@ import { hmac } from '@noble/hashes/hmac'
 import { sha256 } from '@noble/hashes/sha2'
 import { bytesToHex, type Hex, hexToBytes } from 'viem'
 
-// TIP-20 memos are a fixed 32-byte field on a public chain. We put one on every
-// mint, burn and redemption transfer so an onchain movement can be joined back
-// to the ledger row that authorized it. That join is what makes retries
-// idempotent: if a memo is already on chain, the intent is already settled.
+// A 32-byte memo ties an onchain movement to the ledger row that authorized
+// it, which is what makes a retry idempotent: a memo already on chain means the
+// intent already settled.
 //
-// 32 bytes is the whole budget, so a structured payload is not an option. An
-// authenticated ciphertext of even a small JSON object needs a nonce and a tag
-// before it carries any content, which leaves nothing. We encrypt the one field
-// that matters instead, and spend the rest of the budget proving we wrote it.
+// AES-256(intent id) followed by a truncated HMAC over that ciphertext. A UUID
+// is exactly one AES block, so it needs no padding and no IV and stays
+// reversible. The tag makes a memo verifiable before anything decrypts it, and
+// both keys come from one secret through HKDF, because using the same bytes to
+// encrypt and to authenticate weakens both.
 //
-// Layout: 16-byte ciphertext | 16-byte tag.
-//
-// The ciphertext is the intent UUID under AES-256. A UUID is exactly one AES
-// block, so it encrypts in place with no padding and no IV, and the result is
-// still reversible. UUIDs are unique, so encrypting deterministically reveals
-// nothing by repetition.
-//
-// The tag is a truncated HMAC over the ciphertext. Encrypt-then-MAC, so a memo
-// is rejected before anything decrypts it. Without the tag any 32 bytes would
-// decrypt to some UUID, and the indexer would have to ask the database whether
-// each passing transfer meant anything.
-//
-// What this changes, honestly:
-//
-// It stops memo forgery. Previously a memo was a bare UUID behind a plaintext
-// "acme" prefix, so anyone could write one that looked like ours. Now a valid
-// memo is evidence we issued it. Bridges have been drained by treating
-// attacker-supplied identifiers as authorization, so a memo should never be
-// something an outsider can author.
-//
-// It unlinks the chain from our database. Intent ids appear in API paths and
-// logs. Publishing them would let anyone who saw one elsewhere tie it to a
-// specific transfer, amount and wallet.
-//
-// It does not stop replay. A memo is public once it is on chain, so anyone can
-// copy one. Only the sender check in the burner stops a copied memo from
-// settling someone else's redemption.
-
+// This stops an outsider authoring a memo. It does not stop them copying one,
+// and nothing here tries to: the sender check in the burner is what refuses a
+// replayed memo. See docs/DESIGN.md.
 const UUID_BYTES = 16
 const TAG_BYTES = 16
 const MEMO_BYTES = 32

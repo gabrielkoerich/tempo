@@ -1,22 +1,6 @@
-// Money rendering.
-//
-// Everything here is dollar-pegged, so cents are the unit. Six decimals is what
-// the token stores, not what anyone reads: a balance shows to the cent, the way
-// a bank shows one.
-//
-// Below a cent it reads `< 0.01`, with the figure in the title and in the
-// accessible name. Rounding to `0.00` would say nothing happened when something
-// did.
-//
-// A tooltip is not where a number lives, because hover does not exist on a
-// phone. So anywhere the amount is a decision rather than a record, the caller
-// asks for `exact` and gets the digits: the fee quoted before you sign, and the
-// balance sheet. The activity list is a record, and every row there links to
-// the explorer.
-//
-// The tail is only set back in `exact` mode. Splitting `0.00` from `0547` made
-// a small number look like a broken one, and at two decimals there is no tail
-// to set back anyway.
+// Everything here is dollar-pegged, so cents are the unit. Below a cent the
+// figure reads `< 0.01`, with the digits in the title and in `exact` mode,
+// because a tooltip is not where a number lives on a phone.
 const DECIMALS = 6
 const UNIT = 10n ** BigInt(DECIMALS)
 // Below this a value has no cents to show

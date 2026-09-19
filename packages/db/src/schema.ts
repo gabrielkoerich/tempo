@@ -1,6 +1,5 @@
 import {
   bigint,
-  boolean,
   index,
   integer,
   jsonb,
@@ -282,29 +281,4 @@ export const reserveEntries = pgTable(
     uniqueIndex('reserve_onramp_idx').on(table.onrampId),
     uniqueIndex('reserve_offramp_idx').on(table.offrampId),
   ],
-)
-
-// Every transaction the relay broadcasts on a user's behalf, written *before*
-// it goes to the network.
-//
-// The browser signs with its passkey and hands us the raw transaction; the hash
-// is fixed at that point, so recording it first means a send stays reconcilable
-// even if the browser dies immediately afterwards. The indexer later matches
-// these against observed logs; anything that never confirms and is past its
-// validity window can be reported rather than silently lost.
-export const submissions = pgTable(
-  'submissions',
-  {
-    txHash: text('tx_hash').primaryKey(),
-    // Sender, when recoverable from the signed payload
-    fromAddress: text('from_address'),
-    // The JSON-RPC method the browser called
-    method: text('method').notNull(),
-    // True when the relay signed the fee payer payload for this transaction
-    sponsored: boolean('sponsored').notNull().default(false),
-    submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().defaultNow(),
-    // Set by the indexer once the transaction is observed on chain
-    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
-  },
-  (table) => [index('submissions_from_idx').on(table.fromAddress)],
 )

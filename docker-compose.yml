@@ -64,13 +64,13 @@ services:
       # Also development only: lets the idle timeout be tested in seconds
       SESSION_IDLE_MS: '4000'
       ISSUER_ADDRESS: ${ISSUER_ADDRESS:-}
-      # Sponsorship only. No issuer key, so the public service cannot mint, and
-      # no admin key, so it cannot pause or grant a role. Pausing is a CLI
-      # action, and the api warns at boot if the admin key reaches it anyway.
-      FEE_PAYER_PRIVATE_KEY: ${FEE_PAYER_PRIVATE_KEY:-}
+      # No key at all. The api signs nothing: not the issuer, so it cannot mint,
+      # not the admin, so it cannot pause, and no longer a fee payer. It warns
+      # at boot if any of them reaches it anyway.
       TEMPO_WALLET_HOST: ${TEMPO_WALLET_HOST:-https://wallet.tempo.xyz}
       # Pins the SIWE domain and decides the cookie Secure flag
-      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:5173}
+      # Both local entrypoints, so the app works over plain http and TLS
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:5173,https://localhost:8443}
       ADMIN_ADDRESSES: ${ADMIN_ADDRESSES:-}
       PORT: '8787'
     ports: ['8787:8787']
@@ -117,7 +117,8 @@ services:
   #   sudo security add-trusted-cert -d -r trustRoot \
   #     -k /Library/Keychains/System.keychain /tmp/caddy-root.crt
   #
-  # Then set APP_ORIGIN=https://localhost:8443 and restart api.
+  # TLS is already in the default APP_ORIGIN list above, so both entrypoints
+  # work. Put the one you sign in at first: SIWE pins its challenge to it.
   caddy:
     image: caddy:2-alpine
     ports: ['8443:8443']

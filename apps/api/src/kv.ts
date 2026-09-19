@@ -2,18 +2,12 @@ import { type Database, kvEntries } from '@acme/db'
 import type { Kv } from 'accounts/server'
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm'
 
-// Postgres-backed key-value store for the Tempo Accounts SDK.
+// Challenges and sessions for the Accounts SDK, all of it expiring. No
+// credential material: the wallet owns the passkey and sign-in recovers the
+// address from a SIWE signature.
 //
-// This holds WebAuthn challenges, sessions, and, the part that matters, the
-// credentialId -> publicKey mapping. A passkey stores only its credential id on
-// the device, and an account's address is derived from its public key, so if
-// this table is lost every wallet becomes unreachable. It is durable state, not
-// a cache.
-//
-// `take` is implemented with DELETE ... RETURNING, which is linearizable in
-// Postgres. The SDK requires that for one-time-consume semantics on challenge
-// nonces: exactly one concurrent caller may observe a given challenge, or the
-// ceremony is replayable.
+// `take` is DELETE ... RETURNING, which is linearizable in Postgres and is what
+// makes a challenge single use: two callers racing it cannot both win.
 export function postgresKv(db: Database): Kv.Kv {
   const live = () => or(isNull(kvEntries.expiresAt), gt(kvEntries.expiresAt, new Date()))
 

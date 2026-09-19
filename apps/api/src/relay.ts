@@ -1,12 +1,11 @@
-import { type Database, offramps, submissions } from '@acme/db'
-import { PATH_USD } from '@acme/shared/chain'
+import { type Database, offramps } from '@acme/db'
 import { createLogger } from '@acme/shared/log'
 import { decodeMemo, type MemoKeys } from '@acme/shared/memo'
 import { Handler } from 'accounts/server'
 import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { type Address, decodeFunctionData, type Hex, http, keccak256 } from 'viem'
-import { Account, Transaction } from 'viem/tempo'
+import { type Address, decodeFunctionData, type Hex, http } from 'viem'
+import { Transaction } from 'viem/tempo'
 import { tempoModerato } from 'viem/tempo/chains'
 
 const log = createLogger('api')
@@ -53,13 +52,53 @@ const ALLOWED_METHODS = new Set([
   'tempo_getNonce',
 ])
 
+// What a signed-out page may ask for.
+//
+// The landing page quotes the mint fee before anyone has an account, so a gas
+// price has to be reachable without a session. Both are cheap to serve and
+// worth nothing to steal, which is what makes the hole safe to leave open.
+const PUBLIC_METHODS = new Set(['eth_chainId', 'eth_gasPrice'])
+
+// Does this request ask for more than a signed-out page needs?
+export function needsSession(body: unknown): boolean {
+  const entries: RpcBody[] = Array.isArray(body) ? body : [body as RpcBody]
+  return entries.some((entry) => !PUBLIC_METHODS.has(String(entry?.method)))
+}
+
+// Is the caller claiming to be someone other than our own page?
+//
+// Spoofable by anything that is not a browser, so this is not the control: it
+// turns away drive-by reuse and the session gate is what actually holds. A
+// request with neither header is not a browser at all.
+//
+// A list, because the app answers on more than one origin: locally over both
+// plain http and TLS, and in production on its own domain.
+export function foreignOrigin(
+  headers: { origin?: string | undefined; referer?: string | undefined },
+  allowed: readonly string[],
+): boolean {
+  const claimed = headers.origin ?? originOf(headers.referer)
+  return claimed === undefined || !allowed.includes(claimed)
+}
+
+function originOf(url: string | undefined): string | undefined {
+  if (!url) {
+    return undefined
+  }
+  try {
+    return new URL(url).origin
+  } catch {
+    return undefined
+  }
+}
+
 export type RelayDeps = {
   db: Database
   rpcUrl: string
-  // Sponsors fees when a user's AcmeUSD cannot cover them
-  feePayerPrivateKey?: Hex | undefined
   tokenAddress?: Address | undefined
   memoKeys: MemoKeys
+  allowedOrigins: readonly string[]
+  currentAddress: (request: Request) => Promise<string | null>
 }
 
 // A redemption transfer signed by a wallet that does not own the intent.
@@ -159,10 +198,6 @@ function disallowedMethod(body: unknown): string | null {
 }
 
 export function createRelay(deps: RelayDeps): Hono {
-  const feePayer = deps.feePayerPrivateKey
-    ? Account.fromSecp256k1(deps.feePayerPrivateKey)
-    : undefined
-
   const relay = Handler.relay({
     // Off here, the app-level middleware owns CORS for every route
     cors: false,
@@ -170,51 +205,6 @@ export function createRelay(deps: RelayDeps): Hono {
     chains: [tempoModerato],
     transports: { [tempoModerato.id]: http(deps.rpcUrl) },
     features: 'all',
-
-    // Record before broadcast.
-    //
-    // A signed transaction's hash is fixed before it reaches the network, so
-    // writing it down first means a crash between here and the node still
-    // leaves something to reconcile against. Broadcasting first and recording
-    // after is the unsafe inversion: it can land with nothing pointing at it.
-    async onRequest(request) {
-      if (!BROADCAST_METHODS.has(request.method)) {
-        return
-      }
-
-      const raw = (request.params as readonly unknown[] | undefined)?.[0]
-      if (typeof raw !== 'string' || !raw.startsWith('0x')) {
-        return
-      }
-
-      // Deliberately non-fatal: failing to record must not block a user's send.
-      // The indexer still sees the transaction in chain logs, and the
-      // reconciler reports anything it cannot match back to a submission.
-      try {
-        await deps.db
-          .insert(submissions)
-          .values({
-            txHash: keccak256(raw as Hex),
-            method: request.method,
-            sponsored: Boolean(feePayer),
-          })
-          .onConflictDoNothing()
-      } catch (error) {
-        log.error('relay: failed to record submission', { error: error })
-      }
-    },
-
-    ...(feePayer
-      ? {
-          feePayer: {
-            account: feePayer,
-            // The sponsor holds pathUSD, never AcmeUSD: holding AcmeUSD would
-            // mean minting supply no user paid for.
-            feeToken: PATH_USD,
-            name: 'ACME',
-          },
-        }
-      : {}),
   })
 
   const app = new Hono()
@@ -223,6 +213,15 @@ export function createRelay(deps: RelayDeps): Hono {
   // error. Throwing inside `onRequest` produces a 500 with a stack trace, which
   // both reads as a server fault and leaks internals.
   app.post('/rpc', async (c, next) => {
+    if (
+      foreignOrigin(
+        { origin: c.req.header('origin'), referer: c.req.header('referer') },
+        deps.allowedOrigins,
+      )
+    ) {
+      return c.json({ error: 'Not available from this origin.' }, 403)
+    }
+
     const body = await c.req.raw
       .clone()
       .json()
@@ -232,6 +231,10 @@ export function createRelay(deps: RelayDeps): Hono {
         { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } },
         400,
       )
+    }
+
+    if (needsSession(body) && !(await deps.currentAddress(c.req.raw))) {
+      return c.json({ error: 'Sign in to use this.' }, 401)
     }
 
     const blocked = disallowedMethod(body)
@@ -276,4 +279,4 @@ export function createRelay(deps: RelayDeps): Hono {
   return app
 }
 
-export { ALLOWED_METHODS, BROADCAST_METHODS, disallowedMethod }
+export { ALLOWED_METHODS, BROADCAST_METHODS, disallowedMethod, PUBLIC_METHODS }

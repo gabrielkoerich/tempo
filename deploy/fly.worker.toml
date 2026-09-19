@@ -34,8 +34,9 @@ primary_region = "iad"
 # Deliberately not set here: ADMIN_PRIVATE_KEY and FEE_PAYER_PRIVATE_KEY. The
 # worker cannot grant itself roles, pause the token, or sponsor a fee.
 
-# One machine. Two would both claim work; SKIP LOCKED makes that safe rather
-# than wrong, but there is nothing to gain from it at this volume.
+# One machine. SKIP LOCKED already makes a second safe for the queue, but the
+# indexer has no cross-process guard, so scaling needs an advisory lock around
+# the sweep first. Nothing to gain at this volume.
 [[vm]]
   processes = ["worker"]
   size = "shared-cpu-1x"

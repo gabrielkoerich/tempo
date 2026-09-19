@@ -16,19 +16,7 @@ Dollar movement is simulated. Everything on chain is real, on Tempo Moderato tes
 5. **Review liabilities.** Admins see who holds the outstanding supply, split into customer claims, fees collected, and tokens waiting to be burned. Customers are personal or business, which the payment provider tells us at KYC rather than something we ask anyone to declare. Anything left over is supply at addresses we have no record of, listed one by one rather than summed away. The page reconciles it against the chain and reports drift rather than hiding it.
 
 Fees collected are not profit. Users pay gas fees in AcmeUSD; ACME pays the network in pathUSD, so what that costs sits beside the sheet in its own currency.
-<!--
-### Vocabulary changes
 
-The assignment says **onramp** and **offramp**, so the code does: the tables, the routes, the state machines and the metrics all use those words, and a requirement can be traced to them by name.
-
-The screens say **Add money** and **Cash out**, because nobody outside this industry has ever onramped anything. They are the same two flows.
-
-| the code says | the screen says |
-|---|---|
-| onramp | Add money |
-| offramp, redemption | Cash out |
-| mint | the tokens in |
-| burn | the tokens out |-->
 
 ### The rule the design serves
 
@@ -47,7 +35,7 @@ browser ──► web       nginx serves the app and proxies /api
 ```
 
 - **web** serves the built single-page app. It also proxies `/api` to the api service, which keeps the app and the API on one origin. That matters because the session is a cookie, and a cross-site cookie would not be sent.
-- **api** is the only thing the browser talks to. It handles sign-in, serves every read from Postgres, and relays chain traffic. The browser never contacts Tempo directly, so there is one place to record submissions, sponsor fees and apply policy. It holds the admin and fee-payer keys and never the issuer key.
+- **api** is the only thing the browser talks to. It handles sign-in, serves every read from Postgres, and relays chain traffic, so policy has one place to live. It holds no key at all and warns at boot if one reaches it.
 - **worker** does everything that touches money on chain. It holds a live websocket to Tempo, indexes AcmeUSD movements, mints settled onramps, and burns redemptions. It holds the issuer key and nothing else, and takes no public traffic.
 - **postgres** holds users, payment intents, the dollar reserve ledger, and indexed chain events. The indexed events are derived, so `bun run acme index:replay` can rebuild them from the chain at any time.
 - **cli** is the operator context. It is the only place all three keys legitimately meet, which is why it is separate from the running services.
@@ -68,11 +56,9 @@ A database transaction and a chain transaction cannot be committed together. Doi
 | | why |
 |---|---|
 | [Docker](https://docs.docker.com/get-started/) with Compose | runs Postgres, the api, the worker and the web server |
-| [Bun](https://bun.sh) 1.3 | runs the tests and the operator CLI |
+| [Bun](https://bun.sh) 1.4 | runs the tests and the operator CLI |
 
-[`just`](https://just.systems) is the only optional one. It names the tasks, and `just` on its own lists them; every recipe is a thin wrapper around a command you can run directly.
-
-Bun is not optional in practice. Ten of the fifteen `just` recipes call it, and the whole test suite is `bun test`, so `bun run check` has no containerized equivalent. Only the operator CLI does: where a command appears as `bun run acme …`, `docker compose run --rm cli …` does the same thing.
+[`just`](https://just.systems) is optional and lists its own tasks. Bun is not: the test suite is `bun test`, with no containerized equivalent. Only the CLI has one, where `docker compose run --rm cli …` replaces `bun run acme …`.
 
 ## Environment
 
@@ -85,7 +71,7 @@ Copy `.env.example` to `.env` and fill it in. Nothing has a dangerous default: a
 | `DATABASE_URL` | api, worker, cli | Postgres, `postgres://acme:acme@localhost:5432/acme` locally |
 | `MEMO_SECRET` | api, worker, cli | `bun run acme admin:keys`. Must be identical everywhere, or no memo matches |
 | `ISSUER_PRIVATE_KEY` | **worker only** | `bun run acme admin:keys` |
-| `FEE_PAYER_PRIVATE_KEY` | api, cli | `bun run acme admin:keys` |
+| `FEE_PAYER_PRIVATE_KEY` | cli only | `bun run acme admin:keys`. Funds the pools; no service reads it |
 | `ADMIN_PRIVATE_KEY` | **cli only** | `bun run acme admin:keys` |
 | `ACME_USD_ADDRESS` | api, worker, cli | `bun run acme token:create` |
 | `ACME_USD_FROM_BLOCK` | worker, cli | `bun run acme token:create` |
@@ -161,7 +147,7 @@ Least privilege, enforced at the container boundary.
 |---|---|---|
 | admin | `defaultAdmin`, `pause`, `unpause` | cli only, never deployed |
 | issuer | `issuer` | worker only |
-| feePayer | none | cli, api |
+| feePayer | none | cli only, to fund fee pools |
 
 The admin key is the one that never reaches a server. No running service reads it, so there is no long-lived process able to pause the token or grant a role. That holds only because pausing is a CLI action: putting it on the admin page would mean the key sitting warm in a public service, traded for saving an operator a terminal.
 
@@ -356,7 +342,7 @@ Three Fly apps, and the split is not arbitrary.
 
 The workflow builds the image once with Buildx and deploys that same digest to both app configs, so web, api and worker are provably the same code. The Dockerfile's last stage carries bun and nginx together for exactly that reason; `docker compose` targets the smaller `server` and `web` stages instead.
 
-All three apps run in `iad` (Ashburn). To move, change `primary_region` in each config and recreate the machines: `flyctl deploy` creates new machines in the primary region but never relocates existing ones. The database volume is pinned to its region, so moving that one means a dump, a new volume, and a restore.
+All three run in `iad`. Moving means changing `primary_region` and recreating the machines, since `flyctl deploy` never relocates an existing one. The database volume is pinned, so that one needs a dump and restore.
 
 Two things deploy, and they deploy differently.
 
@@ -376,7 +362,6 @@ Store these as repository secrets:
 | `ACME_USD_ADDRESS` | both apps | `bun run acme token:create` |
 | `ACME_USD_FROM_BLOCK` | both apps | `bun run acme token:create` |
 | `ISSUER_PRIVATE_KEY` | **worker only** | `bun run acme admin:keys` |
-| `FEE_PAYER_PRIVATE_KEY` | **web and api only** | `bun run acme admin:keys` |
 | `ADMIN_ADDRESSES` | web and api | wallets allowed on the admin page |
 | `ISSUER_ADDRESS` | web and api | `bun run acme token:bootstrap` |
 
@@ -386,12 +371,7 @@ Set `FLY_ORG` as a repository *variable* if your org is not `personal`. The toke
 
 GitHub is the source of truth and Fly holds a replica. The workflow writes them with `flyctl secrets import --stage`, which stores them without cutting a release, so the deploy that follows applies them in one restart instead of two.
 
-Nothing is exposed along the way, and each part of that is deliberate:
-
-- Values reach the step through `env`, never interpolated into the script. GitHub echoes a step body as written, so the log shows `DATABASE_URL=$DATABASE_URL`.
-- `import` reads `NAME=VALUE` from stdin. `secrets set` would take them as arguments, where the shell expands each value before exec and the real key lands in `flyctl`'s argv.
-- The presence check reports missing secrets by name only.
-- GitHub masks any registered secret that does reach a log, which is the backstop rather than the mechanism.
+Values reach the step through `env` and `import` reads them from stdin, so no key is ever interpolated into a script or passed as an argv. [docs/DESIGN.md](docs/DESIGN.md) has the reasoning.
 
 This does mean GitHub holds the issuer key, the one key that can mint, so treat repository admin as treasury access. The `production` environment on the deploy job is what contains it: its reviewer list decides who can cut a release. [docs/DESIGN.md](docs/DESIGN.md) has the reasoning.
 

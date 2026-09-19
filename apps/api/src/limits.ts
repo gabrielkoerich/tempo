@@ -8,26 +8,33 @@ import type { Context, MiddlewareHandler, Next } from 'hono'
 // gap in this API: every route was unmetered, including the ones that take a
 // payment, and the relay, which forwards to a node we pay for.
 //
-// The count lives in Postgres, so every api machine shares it. In memory each
-// process kept its own, and the effective limit multiplied by the number of
-// instances; what starts a second instance is load, which is when a limit
-// matters.
-//
-// Limits are per route group rather than global, because the cost of abuse is
-// not uniform: replaying a read is cheap, replaying a payment is not.
+// Counted in Postgres so every api machine shares one budget. Per route group,
+// because replaying a read is cheap and replaying a payment is not.
 
 type Taken = { ok: boolean; retryAfter: number }
+
+// The window is part of the key, which is what makes this fixed rather than
+// sliding and what lets an old row be dropped rather than reset.
+//
+// Taken as an argument so this is testable without racing a clock. A test that
+// slept past a fifty millisecond window passed locally and failed on CI, where
+// two requests straddled the boundary and the second was counted in a window
+// of its own.
+export function windowFor(
+  key: string,
+  windowMs: number,
+  now: number,
+): { windowed: string; expiresAt: Date } {
+  const windowStart = Math.floor(now / windowMs) * windowMs
+  return { windowed: `${key}:${windowStart}`, expiresAt: new Date(windowStart + windowMs) }
+}
 
 // One statement, so two machines incrementing at once cannot both read the same
 // value and write it back. The insert returns 1 for a new window and the update
 // returns the incremented count for an existing one, both without a read first.
 async function take(db: Database, key: string, limit: number, windowMs: number): Promise<Taken> {
-  // The window is part of the key, which is what makes this fixed rather than
-  // sliding and what lets an old row be dropped rather than reset
   const now = Date.now()
-  const windowStart = Math.floor(now / windowMs) * windowMs
-  const expiresAt = new Date(windowStart + windowMs)
-  const windowed = `${key}:${windowStart}`
+  const { windowed, expiresAt } = windowFor(key, windowMs, now)
 
   const rows = await db
     .insert(rateLimits)

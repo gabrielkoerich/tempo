@@ -22,7 +22,7 @@ Seeding fee liquidity costs no minted supply. That removes the one place this in
 
 A database transaction and a chain transaction cannot be committed together, so each flow is a sequence of durable states where the transition commits **before** the side effect it authorizes. A crash lands on a state that says what has and has not happened, and the worker resumes from it.
 
-Transitions are declared in one table rather than implied by scattered `if`s, so "what may follow this" is a fact with a test.
+Transitions are declared in one table, not implied by scattered `if`s, so "what may follow this" is a fact with a test.
 
 ```mermaid
 stateDiagram-v2
@@ -70,7 +70,7 @@ browser ──► web (nginx, Vite SPA)
    │
    └──────► api (Hono on Bun)          the browser's only network peer
               ├─ /auth        SIWE sign-in against Tempo Wallet
-              ├─ /rpc         relay to Tempo: record, sponsor, broadcast
+              ├─ /rpc         relay to Tempo, allowlisted methods only
               └─ REST         reads served from Postgres
                     │
 worker (Bun) ───────┤  live WS subscription on AcmeUSD
@@ -82,19 +82,23 @@ Four containers by default: `postgres`, `api`, `worker` and `web`. `cli` and `ca
 
 One `server` image runs the api, the worker and the CLI; they differ only by command. nginx serves the built SPA and proxies `/api` to the api process, which keeps everything on one origin.
 
-Sponsorship has no endpoint of its own. The relay signs the fee payer payload as part of forwarding a transaction, so it is a property of `/rpc` rather than a route a browser calls.
+The relay holds no key and signs nothing. It forwards, and it refuses. Sponsorship used to live here and is gone, for the reasons below.
 
 ### The browser never talks to Tempo
 
-Reads come from Postgres, filled by the indexer. No page makes an RPC call.
+Balances and activity come from Postgres, filled by the indexer. The only chain reads a page makes are fee quotes, which have to be live: gas price, and the gas an unseen recipient costs.
 
 Writes are subtler. A passkey signs in the browser. That is what makes the wallet non-custodial. But the surrounding RPC traffic does not have to start there. The wagmi transport points at our own `/rpc`, which proxies to Tempo.
 
-So the browser has exactly one network peer. That buys one place to record every submission, sponsor fees, apply policy, and swap RPC providers without shipping frontend code.
+So the browser has one network peer for everything it fetches. That buys one place to apply policy and to swap RPC providers without shipping frontend code.
 
-It costs us the send path. An open proxy would be abusable, so `/rpc` takes an allowlist, deliberately narrow and extended as features land.
+It costs us the send path, and it makes us responsible for who may use the node we pay for. `/rpc` takes an allowlist, deliberately narrow and extended as features land, and two access checks described below.
 
-The relay sees a transaction before the network does, and applies the treasury's ordering: sign, record, broadcast. A send stays reconcilable even if the browser dies straight after.
+A wallet signs and submits through its own provider, so the relay sees a send only as an already-signed envelope. It reads the sender out of that envelope to catch a redemption funded from the wrong wallet, and forwards. It records nothing: the indexer is what makes a send reconcilable, because it sees the transaction whether or not the browser survived.
+
+**It never recorded a user send, and the table is gone.** `submissions` held no rows against seven transfers on chain. The hook was correct and fired on both broadcast methods; nothing reached it, because a wallet signs and submits through its own provider. That is ordinary EIP-1193: the wallet is the provider for writes, and our transport serves the reads the app makes itself.
+
+So "the browser never talks to Tempo" holds for reads and not for writes. Recording a user send bought nothing anyway: the chain is already the record, and a send that never lands owes nobody anything. Where the ordering genuinely matters is the treasury, and that never used this table, it uses `onramps.tx_hash` and `offramps.burn_tx_hash` with `valid_before`.
 
 ## Keys and roles
 
@@ -106,11 +110,13 @@ The Tempo docs say to use different addresses for different roles. There are thr
 |---|---|---|---|
 | **admin** | `defaultAdmin`, `pause`, `unpause` | bootstrap, admin page | cold-ish |
 | **issuer** | `issuer` | worker | hot |
-| **feePayer** | none | api sponsorship | hot |
+| **feePayer** | none | cli, to fund fee pools | operator |
 
 The split makes a leak survivable. The issuer key mints and burns but cannot grant roles. A compromised worker is cut off by the admin key revoking `ISSUER_ROLE`. Bootstrap asserts this and fails if the issuer ever holds `DEFAULT_ADMIN_ROLE`.
 
-Least privilege reaches the container boundary. `api` gets the fee-payer key and nothing else: no issuer key, so no bug in the public service can mint, and no admin key, so it cannot pause or grant a role. `worker` gets only the issuer key. Both warn at boot if a key they should not hold arrives anyway.
+Least privilege reaches the container boundary, and the api now sits at zero: no issuer key, so no bug in the public service can mint; no admin key, so it cannot pause or grant a role; and no fee payer, so it signs nothing at all. `worker` gets only the issuer key. Both warn at boot if any key reaches them anyway.
+
+Sponsorship is what the api used to hold a key for, and it is gone. It could only fire for a user whose AcmeUSD was smaller than a fee, which is dust: a new account holds nothing and needs no gas, because the first mint is ACME's own transaction and ACME pays it, and after that they always have AcmeUSD. It also could not fire at all, since a wallet signs and submits through its own provider and the relay never sees the send. A signing key in a public service, for a feature serving dust that does not work, is the wrong side of every trade.
 
 The issuer address doubles as the redemption address. Burning needs `ISSUER_ROLE` over the caller's own balance. Redeemed tokens must land somewhere that can burn them.
 
@@ -284,11 +290,11 @@ Three things in that diagram are load-bearing.
 
 **`intent_id` is not a foreign key.** It is decoded from an on-chain memo, and anyone can put bytes in a memo field. A constraint would make an indexer write fail on a stranger's transfer; instead the column is a soft link, and a memo that matches nothing stays null.
 
-**The unique indexes on `reserve_entries` are the double-spend guard.** One row per onramp and one per offramp, enforced by the database rather than by remembering to check. The failure injection test that runs the payout step twice passes because the second insert cannot exist.
+**The unique indexes on `reserve_entries` are the double-spend guard.** One row per onramp and one per offramp, enforced by the database, not by remembering to check. The failure injection test that runs the payout step twice passes because the second insert cannot exist.
 
 **An intent id is also the memo.** The same UUID is the idempotency key for the API, the row's primary key, and, encrypted, the 32 bytes that identify the movement on chain. One identifier the whole way through, which is what lets a retry be recognised at any layer.
 
-Only `users`, `onramps`, `offramps` and `reserve_entries` are authoritative. `token_events` and `indexer_cursor` are derived from the chain and `acme index:replay` rebuilds them; `kv_entries` holds sessions and the credential mapping; `submissions` records what the relay broadcast.
+Only `users`, `onramps`, `offramps` and `reserve_entries` are authoritative. `token_events` and `indexer_cursor` are derived from the chain and `bun run acme index:replay` rebuilds them. `kv_entries` holds sessions and challenges, all of it expiring, and `rate_limits` one row per caller per window.
 
 ## Money is integers, all the way down
 
@@ -475,7 +481,7 @@ Neither case can be fixed automatically. A chain transfer cannot be reversed, so
 
 ## Failure injection
 
-The paths that matter for safety only run when something breaks. They are driven directly rather than reached through the happy path. The `Minter` and `Burner` interfaces exist partly for this. A mock is the only way to make "the response never came back" reproducible.
+The paths that matter for safety only run when something breaks. They are driven directly, not reached through the happy path. The `Minter` and `Burner` interfaces exist partly for this. A mock is the only way to make "the response never came back" reproducible.
 
 | injected failure | asserted outcome |
 |---|---|
@@ -557,7 +563,7 @@ The lesson is narrower than "test your queries". `liabilities` and `reconcile` h
 
 ## Decisions and tradeoffs
 
-Every entry is a choice with a cost. The cost is stated.
+Every entry below is a choice, with what it gave up.
 
 ### Wallet and passkeys: Tempo Wallet
 
@@ -567,7 +573,7 @@ The first implementation ran the WebAuthn ceremony itself. It worked, but it mea
 
 Delegating removes that class of problem. It also gives users an account that works in any Tempo app.
 
-The cost is a hard dependency on a service we do not run, plus an extra sign-in step. Connecting proves nothing to our backend, so the wallet signs a SIWE challenge and we bind the verified address to a session.
+That buys a hard dependency on a service we do not run, plus an extra sign-in step. Connecting proves nothing to our backend, so the wallet signs a SIWE challenge and we bind the verified address to a session.
 
 SIWE domain binding is pinned to an explicit origin, not the request `Host` header. The SDK refuses to start otherwise. A header an attacker controls is not a security boundary.
 
@@ -601,21 +607,23 @@ A database transaction and a chain transaction cannot commit together. One must 
 
 The reverse order would create supply nobody paid for, or pay out against supply that still exists.
 
-The cost is that an onramp is not instant in the strict sense. The API returns when the payment is durable, not when tokens exist. `LISTEN/NOTIFY` closes that to about a second. The UI shows the real state rather than pretending.
+So an onramp is not instant in the strict sense. The API returns when the payment is durable, not when tokens exist. `LISTEN/NOTIFY` closes that to about a second. The UI says so.
 
 ### One stateful service, not two
 
-**Chosen:** Postgres holds the ledger, sessions, the credential mapping and the rate limit counters. The browser polls for changes.
+**Chosen:** Postgres holds the ledger, sessions and the rate limit counters, and carries the change events the browser is pushed. One stateful service, where three of those four jobs have a better tool.
 
-Redis is the better tool for most of that list, and it is worth saying so rather than pretending otherwise. `INCR` with a native TTL is the entire rate limiter, with no row to collect and no write landing on the database that records the money. Sessions are a cache with an expiry, which is what Redis is. Streams would give the consumer groups and offsets that `LISTEN/NOTIFY` structurally cannot.
+Redis is the better tool for most of that list. `INCR` with a native TTL is the entire rate limiter, with no row to collect and no write landing on the database that records the money. Sessions are a cache with an expiry, which is what Redis is. Streams would give the consumer groups and offsets that `LISTEN/NOTIFY` structurally cannot.
 
 It is still one service too many here. One database means one backup story, one failure domain, one thing to restore, and the requirement that every dependency be containerised makes a managed Redis awkward besides. The seams are narrow enough that changing this is a small day's work: the limiter is one function, and sessions already sit behind a `Kv` interface.
 
-I argued at one point that `kv_entries` held something irreplaceable, the credentialId to publicKey mapping, and that it therefore had to stay. That was wrong, and the schema comment it came from was wrong. Nothing registers a credential here: `Handler.webAuthn` is never mounted, and sign-in recovers the address from a SIWE signature. The table holds challenges, sessions and idle markers, every row with an expiry, and losing it signs everyone out and costs nothing else. It is as disposable as its name says, which makes it the easiest thing on the list to move, not the hardest.
+`kv_entries` holds no credential material, whatever its schema comment used to claim. `Handler.webAuthn` is never mounted and sign-in recovers the address from a SIWE signature, so the table is challenges, sessions and idle markers, all expiring. Losing it signs everyone out and costs nothing else, which makes it the easiest thing here to move rather than the hardest.
 
 The trigger for moving is not user count. It is write amplification. A rate limit write now sits in front of every request, against the database that holds the money, and that coupling is what eventually forces the split.
 
-Updates are polled rather than pushed for the same reason. Server-sent events would be the right shape, the api holding a stream per session and pushing "something changed" so the client refetches, and the machinery is already there: the worker sees every settlement and `LISTEN/NOTIFY` already carries signals between services. What stopped it was measurement. Polling fast only while something is in flight took an idle wallet from 21 requests a minute to two, so a stream would buy latency on a screen that is already quiet, in exchange for a long-lived connection per tab, nginx buffering config, heartbeats, and an api machine that can never suspend. The design is written down in the plan for when a screen needs sub-second updates.
+Updates are pushed, not polled. This was the one place the measurement argued the other way: polling cost an idle wallet 21 requests every 30 seconds, and a watched redemption about 13 every 20, which is enough to make a browser feel slow for data that changes a few times a day. The worker already sees every settlement and `LISTEN/NOTIFY` already carries signals between services, so the api holds a stream per session and pushes "something changed" for the client to refetch. Idle now costs nothing.
+
+The price was paid in operational detail rather than in code: a long-lived connection per tab, `proxy_buffering off` in nginx, a 25 second heartbeat to keep intermediaries from closing an idle stream, and an api machine that can no longer suspend. The event names what changed and never carries the data, so nothing on the wire needs authorising and a missed signal costs latency rather than correctness.
 
 ### Counting requests in the database
 
@@ -623,9 +631,9 @@ Updates are polled rather than pushed for the same reason. Server-sent events wo
 
 A `Map` in each process was honest and wrong. Each api machine kept its own tally, so the effective limit multiplied by the number of instances, and the thing that starts a second instance is load, which is exactly when a limit matters.
 
-The window is part of the key, which makes it fixed rather than sliding. A fixed window admits at most two limits worth of traffic across a boundary, and buys an increment that is one statement: `insert ... on conflict do update set count = count + 1 returning count`. Two machines incrementing together cannot both read the same value and write it back, because neither reads.
+The window is part of the key, which makes it fixed, not sliding. A fixed window admits at most two limits worth of traffic across a boundary, and buys an increment that is one statement: `insert ... on conflict do update set count = count + 1 returning count`. Two machines incrementing together cannot both read the same value and write it back, because neither reads.
 
-The cost is a write in front of every request, on the database that also records the money. Rows outlive their window, so the worker collects them rather than every request paying for a delete.
+Every request now pays for a write, against the database that records the money. Rows outlive their window, so the worker collects them instead of every request paying for a delete.
 
 Redis would be a better fit for this one thing: `INCR` with a native TTL is the whole feature, with no row to collect and no write against the ledger's database. It is not worth a second stateful service yet, and the seam is one function, so the day that changes is a small day.
 
@@ -637,11 +645,21 @@ Redis would be a better fit for this one thing: `INCR` with a native TTL is the 
 
 So the roles are split. NOTIFY is a doorbell and buys latency; the poll is load-bearing and buys correctness; `SKIP LOCKED` makes it safe when both fire at once, or when two workers race. Deleting the `pg.listen` block would only make the app feel slower. Deleting the poll would lose money to a restart.
 
-Two properties of NOTIFY are worth having anyway. It fires on commit rather than on call, so the worker cannot be woken for an intent that rolled back. And identical notifications in one transaction collapse, so ten onramps committing together wake it once.
+Two properties of NOTIFY are worth having anyway. It fires on commit, not on call, so the worker cannot be woken for an intent that rolled back. And identical notifications in one transaction collapse, so ten onramps committing together wake it once.
 
 A real broker, SQS or Pub/Sub or Redis Streams or Kafka, would buy durable delivery, consumer offsets to resume from, retries and a dead-letter queue, fan-out to more than one consumer, and backpressure. Every one of those is a thing this design hand-rolls or does without: the retry cap and backoff live in `claimNext`, the dead-letter queue is `mint_failed` past its cap plus a reconciler check, and there is no fan-out because there is one consumer.
 
-The cost is that those hand-rolled parts are ours to get right, and the ceiling is low: one worker, claimed row by row, with no way to resume a consumer at an offset. At this volume that is the right trade, and the requirement that every dependency be containerised makes a managed broker awkward besides. At a volume where minting is the bottleneck, or where more than one consumer needs the same event, the table stops being enough and this is the first thing to replace.
+Those hand-rolled parts are ours to get right, and the ceiling is low: one worker, claimed row by row, with no way to resume a consumer at an offset. At this volume that is the right trade, and the requirement that every dependency be containerised makes a managed broker awkward besides. At a volume where minting is the bottleneck, or where more than one consumer needs the same event, the table stops being enough and this is the first thing to replace.
+
+### Scaling the worker needs an advisory lock first
+
+**Chosen:** one worker machine, and no advisory locks anywhere.
+
+The queue is already safe for more than one. `for update skip locked` hands a row to exactly one worker, and idempotency comes from constraints rather than coordination: events are keyed on `(txHash, logIndex)`, and the reserve ledger has a unique index per intent. A duplicate run wastes work instead of corrupting state.
+
+The indexer is the exception, better named now than found later. `catchUp` and `audit` run on their own intervals with no re-entrancy guard, and the in-process `working` flag does not cover them. With a block range to repair, `ingest` deletes and reinserts that range, and two processes interleaving inside that window is the one place rows could briefly drop.
+
+Nothing is wrong today because there is one machine, and because the operation is forward-only and idempotent, so overlapping runs converge. But it converges by property rather than by design. A second worker needs `pg_try_advisory_lock` around the sweep first: take it, skip the pass if another holder has it, and let it release with the session.
 
 ### A charge whose outcome never came back
 
@@ -701,7 +719,7 @@ This buys two things.
 
 It buys nothing against replay, and it is worth being exact about that. A memo is public the moment it lands on chain, so anyone can copy one. Encryption stops an outsider authoring a memo; it does not stop them repeating one. What stops a copied memo settling someone else's redemption is the sender check in the burner, which requires the transfer to come from the wallet that owns the intent.
 
-The cost is that a memo is no longer readable during debugging. `acme index:replay` and the indexer both resolve them with the secret, so the operator path is unaffected, but a block explorer now shows opaque bytes.
+A memo is no longer readable during debugging. `acme index:replay` and the indexer both resolve them with the secret, so the operator path is unaffected, but a block explorer now shows opaque bytes.
 
 ### The chain is public. We are not
 
@@ -716,6 +734,20 @@ So both endpoints default to the session's own address and refuse any other. Act
 There is no exemption for admins. The admin pages are aggregates, nothing in them reads one person's activity, and a capability nothing uses is one that only ever gets used by mistake. An operator who needs a specific account has the database and the explorer.
 
 The tests are the part worth keeping. Every earlier authorization test asked what happens with no session, which is the easy half. These sign two ordinary accounts in for real and have one try to read the other across every endpoint, then assert what a response may not contain: no intent id, no memo, no payout token, no account last four, no sender address, no user id.
+
+### The relay is not a public gateway
+
+**Chosen:** `/rpc` requires a session for everything except two quote methods, and rejects a request whose `Origin` is not ours.
+
+It used to answer anyone. A CORS policy was already in place, and CORS is not access control: it stops a *browser* reading a cross-origin response, and does nothing to curl or to another server. So the endpoint was a free Tempo gateway billed to ACME, with a per-IP rate limit as the only brake.
+
+Two checks now sit in front of it. The session check is the one that holds. The `Origin` check is cheap and spoofable by anything that is not a browser, so it turns away casual reuse rather than a determined caller.
+
+The exception is deliberate. The signed-out page quotes what a first mint costs, so `eth_gasPrice` and `eth_chainId` stay open. Both are cheap to serve and worth nothing to take. Everything with value behind it, `eth_call`, `eth_getLogs` and the broadcast methods, needs a session.
+
+**Rejected: a token minted on page load with a TTL.** It is issued to whoever loads the page, so an abuser takes one and refreshes it on the same schedule the app does. It converts curl into curl twice, and adds a mint, refresh and expiry path to maintain. A passkey session is the same gate with a real barrier behind it.
+
+**Cost:** `APP_ORIGIN` became a list. The app answers on two origins locally, over plain http and TLS, and a single-valued check would have refused one of them. CORS never exposed this because it is not consulted for same-origin requests.
 
 ### The wrong wallet is caught three times
 
@@ -757,13 +789,13 @@ There was an onboarding screen after sign-in asking for a name and whether the a
 
 Asking is out of order. The user has just proved they control a wallet; being handed a form immediately afterwards reads as a second signup for something they thought they had finished.
 
-Worse, it asks for something that cannot be taken on trust. The account type decides which liability bucket a balance lands in, and a self-declared answer to that is an unverified claim standing in for a verified one. A real ramp never has this problem: the payment provider runs KYC, and the classification arrives as a result rather than as a question. Asking the holder is asking the one party with a reason to answer strategically.
+Worse, it asks for something that cannot be taken on trust. The account type decides which liability bucket a balance lands in, and a self-declared answer to that is an unverified claim standing in for a verified one. A real ramp never has this problem: the payment provider runs KYC, and the classification arrives as a result, not a question. Asking the holder is asking the one party with a reason to answer strategically.
 
 So the classification arrives with their first settled payment. `PaymentRail.identify` is where a provider's KYC response would land, and it is written once and never overwritten. A later provider disagreeing is a discrepancy for someone to look at, not a silent reclassification that shifts money between buckets.
 
 Until then the honest value is that we do not know. `account_type` is nullable, and the admin page reports those balances as "not yet classified" rather than folding them into a bucket that is merely plausible. They are still fully redeemable, and the reconciler counts them as customer claims: the split says who holds it, not whether we owe it.
 
-The stub derives an identity from the wallet address rather than drawing one at random. That is not laziness about the fake. The classification is applied on a settled payment, so an identity that changed between retries would move a balance from one liability bucket to another for no reason anyone could trace. Deterministic from the address, one wallet is one person, which is the property a real provider has and the one the ledger depends on.
+The stub derives an identity from the wallet address instead of drawing one at random. That is not laziness about the fake. The classification is applied on a settled payment, so an identity that changed between retries would move a balance from one liability bucket to another for no reason anyone could trace. Deterministic from the address, one wallet is one person, which is the property a real provider has and the one the ledger depends on.
 
 The name is kept for the same reason it is no longer asked for: the admin page reads better with one, and a provider supplies it. Before any payment, an abbreviated address stands in.
 
@@ -809,7 +841,7 @@ Two of its five rows were also dead. `admin_address` and `fee_payer_address` wer
 
 The argument that kept it longest was the frontend. In env, a new token address would need a rebuild, because Vite inlines env at build time. That turned out to be solved anyway: the SPA fetches `/config` at runtime, and that route can read env as easily as a table.
 
-The cost is a manual step. `token:create` prints `ACME_USD_ADDRESS` and `ACME_USD_FROM_BLOCK`, `bootstrap` prints `ISSUER_ADDRESS`, and someone sets them. That is the normal shape of a deploy, and it makes the values visible rather than hidden in a row.
+It takes a manual step. `token:create` prints `ACME_USD_ADDRESS` and `ACME_USD_FROM_BLOCK`, `bootstrap` prints `ISSUER_ADDRESS`, and someone sets them. That is the normal shape of a deploy, and it makes the values visible rather than hidden in a row.
 
 ### Secrets live in GitHub, Fly holds a replica
 
@@ -817,7 +849,7 @@ The alternative was setting them once with `flyctl secrets set` and treating Fly
 
 It was rejected for a reason that only shows up later: nothing then records what the deployment is supposed to have. A secret set by hand eighteen months ago is invisible, and the first time anyone notices it is missing is when the worker cannot mint. The workflow now fails before releasing if any required secret is absent, which is only possible because it knows the full list.
 
-The cost is real and worth stating plainly. GitHub holds `ISSUER_PRIVATE_KEY`, the one key that can create supply. Repository admin is therefore equivalent to treasury access. What contains it is the `production` environment on the deploy job: its reviewer list decides who can cut a release, and a release is the only path from a stored secret to a running process that can sign.
+GitHub holds `ISSUER_PRIVATE_KEY`, the one key that can create supply. Repository admin is therefore equivalent to treasury access. What contains it is the `production` environment on the deploy job: its reviewer list decides who can cut a release, and a release is the only path from a stored secret to a running process that can sign.
 
 Three details in the implementation matter more than they look.
 
@@ -843,13 +875,13 @@ Separate hostnames remain possible on a custom domain, where `app.acme.com` and 
 
 Fly Managed Postgres would hand the database to Fly, which fails the same requirement Cloudflare's D1 and Hyperdrive failed: all dependencies containerized in an isolated runtime. Fly's unmanaged Postgres is, in their words, "a Fly app with flyctl sugar on top", so it keeps the property.
 
-The cost is real and worth stating. Backups, failover and upgrades are ours, and Fly say plainly they cannot support unmanaged Postgres. For this project that is the right trade, because the requirement is explicit. For a production issuer I would question the requirement rather than self-operate the database that records who owns the money.
+Backups, failover and upgrades are ours, and Fly say plainly they cannot support unmanaged Postgres. For this project that is the right trade, because the requirement is explicit. For a production issuer I would question the requirement rather than self-operate the database that records who owns the money.
 
 ### Migrations say what they do
 
 **Chosen:** descriptive migration names, for example `0000_create_initial_tables.sql`.
 
-Drizzle generates names like `0000_bent_vance_astro`, which tell a reader nothing. Drizzle tracks applied migrations by the hash of the SQL rather than the filename, so existing migrations can be renamed safely by editing the file and its `tag` in `meta/_journal.json`. Verified: the applied count stayed at 7 across the rename.
+Drizzle generates names like `0000_bent_vance_astro`, which tell a reader nothing. Drizzle tracks applied migrations by the hash of the SQL, not the filename, so existing migrations can be renamed safely by editing the file and its `tag` in `meta/_journal.json`. Verified: the applied count stayed at 7 across the rename.
 
 ### Strictness: compiler over convention
 
@@ -857,7 +889,7 @@ Drizzle generates names like `0000_bent_vance_astro`, which tell a reader nothin
 
 `noUncheckedIndexedAccess` immediately found a real defect in the money parser. That is the argument for it.
 
-Explicit return types apply to exported functions, where they stabilise the API surface. Biome's `useExplicitType` also demands annotations on ordinary locals, which is noise rather than safety, so it is not enabled.
+Explicit return types apply to exported functions, where they stabilise the API surface. Biome's `useExplicitType` also demands annotations on ordinary locals, which is noise, not safety, so it is not enabled.
 
 Single-row reads use `db.query.<table>.findFirst` rather than `select().limit(1)`. Same SQL, but the result is `T | undefined` instead of an array to index into.
 

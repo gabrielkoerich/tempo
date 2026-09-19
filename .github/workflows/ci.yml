@@ -127,13 +127,12 @@ jobs:
         env:
           REQUIRED: >-
             DATABASE_URL MEMO_SECRET ADMIN_ADDRESSES
-            ISSUER_PRIVATE_KEY FEE_PAYER_PRIVATE_KEY
+            ISSUER_PRIVATE_KEY
             ACME_USD_ADDRESS ACME_USD_FROM_BLOCK ISSUER_ADDRESS
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           MEMO_SECRET: ${{ secrets.MEMO_SECRET }}
           ADMIN_ADDRESSES: ${{ secrets.ADMIN_ADDRESSES }}
           ISSUER_PRIVATE_KEY: ${{ secrets.ISSUER_PRIVATE_KEY }}
-          FEE_PAYER_PRIVATE_KEY: ${{ secrets.FEE_PAYER_PRIVATE_KEY }}
           ACME_USD_ADDRESS: ${{ secrets.ACME_USD_ADDRESS }}
           ACME_USD_FROM_BLOCK: ${{ secrets.ACME_USD_FROM_BLOCK }}
           ISSUER_ADDRESS: ${{ secrets.ISSUER_ADDRESS }}
@@ -208,7 +207,7 @@ jobs:
       # image, and the gap between runs new secrets against old code.
       #
       # The two sets are disjoint where it matters. The app never receives
-      # ISSUER_PRIVATE_KEY, the worker never receives FEE_PAYER_PRIVATE_KEY,
+      # ISSUER_PRIVATE_KEY, and neither receives a fee payer key,
       # and both warn at boot if they do.
       #
       # ADMIN_PRIVATE_KEY reaches neither. No running service reads it, so
@@ -220,7 +219,6 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           MEMO_SECRET: ${{ secrets.MEMO_SECRET }}
           ADMIN_ADDRESSES: ${{ secrets.ADMIN_ADDRESSES }}
-          FEE_PAYER_PRIVATE_KEY: ${{ secrets.FEE_PAYER_PRIVATE_KEY }}
           ACME_USD_ADDRESS: ${{ secrets.ACME_USD_ADDRESS }}
           ACME_USD_FROM_BLOCK: ${{ secrets.ACME_USD_FROM_BLOCK }}
           ISSUER_ADDRESS: ${{ secrets.ISSUER_ADDRESS }}
@@ -232,7 +230,6 @@ jobs:
           DATABASE_URL=$DATABASE_URL
           MEMO_SECRET=$MEMO_SECRET
           ADMIN_ADDRESSES=$ADMIN_ADDRESSES
-          FEE_PAYER_PRIVATE_KEY=$FEE_PAYER_PRIVATE_KEY
           ACME_USD_ADDRESS=$ACME_USD_ADDRESS
           ACME_USD_FROM_BLOCK=$ACME_USD_FROM_BLOCK
           ISSUER_ADDRESS=$ISSUER_ADDRESS

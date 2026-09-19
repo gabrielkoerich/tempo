@@ -31,12 +31,8 @@ export const queryClient = new QueryClient({
       // Balances and activity come from our indexer, which follows a live
       // websocket. Refetching on focus keeps a backgrounded tab honest.
       staleTime: 5_000,
-      // One retry, except where the server has already given a final answer.
-      //
-      // Retrying a 404 asks again for something that does not exist, and
-      // retrying a 401 or 403 asks again for something we are not allowed to
-      // have. Both only doubled the failed requests in the console and delayed
-      // the message the user was waiting for.
+      // One retry, except on a 4xx, where the server has already given its
+      // final answer and asking again only delays the message
       retry: (failureCount, error) => {
         const status = error instanceof ApiError ? error.status : undefined
         if (status !== undefined && status >= 400 && status < 500) {

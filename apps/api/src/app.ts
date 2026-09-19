@@ -1,11 +1,11 @@
-import { type Database, offramps, onramps, submissions, users } from '@acme/db'
+import { type Database, offramps, onramps, users } from '@acme/db'
 import { CONFIRMATIONS, chain, explorerAddress, PATH_USD } from '@acme/shared/chain'
 import type { PaymentMethodsResponse } from '@acme/shared/contracts'
 import { createLogger } from '@acme/shared/log'
 import type { MemoKeys } from '@acme/shared/memo'
 import { rails } from '@acme/shared/payments'
 import { Handler } from 'accounts/server'
-import { eq, sql } from 'drizzle-orm'
+import { sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import type { Sql } from 'postgres'
@@ -36,6 +36,8 @@ export type AppDeps = {
   db: Database
   // Required, or a signature from one origin could be replayed against another
   appOrigin: string
+  // Every origin the app is served from. Defaults to the canonical one
+  allowedOrigins?: readonly string[] | undefined
   // Tempo Wallet host, which also provides the OIDC issuer
   walletHost: string
   adminAddresses: readonly string[]
@@ -50,10 +52,6 @@ export type AppDeps = {
   memoKeys: MemoKeys
   issuerAddress?: Address_ | undefined
   rpcUrl: string
-  // Absent in tests; sponsorship is then simply unavailable
-  feePayerPrivateKey?: `0x${string}` | undefined
-  // Derived from the key, so the float it holds can be shown without it
-  feePayerAddress?: Address_ | undefined
   // Wakes the worker the moment an onramp is authorized
   notifyWorker?: (channel: string) => Promise<void>
   // A dedicated connection for LISTEN, which postgres.js manages itself.
@@ -66,6 +64,8 @@ export type AppDeps = {
 const log = createLogger('api')
 
 export function createApp(deps: AppDeps): Hono {
+  const allowedOrigins = deps.allowedOrigins ?? [deps.appOrigin]
+
   const app = new Hono()
   const kv = postgresKv(deps.db)
 
@@ -75,7 +75,7 @@ export function createApp(deps: AppDeps): Hono {
   app.use(
     '*',
     cors({
-      origin: deps.appOrigin,
+      origin: [...allowedOrigins],
       credentials: true,
       allowHeaders: ['content-type'],
       allowMethods: ['GET', 'POST', 'OPTIONS'],
@@ -135,18 +135,6 @@ export function createApp(deps: AppDeps): Hono {
   })
   app.route('/', auth)
 
-  // The browser's only route to the chain, so every submission passes through us
-  app.route(
-    '/',
-    createRelay({
-      db: deps.db,
-      rpcUrl: deps.rpcUrl,
-      feePayerPrivateKey: deps.feePayerPrivateKey,
-      tokenAddress: deps.tokenAddress,
-      memoKeys: deps.memoKeys,
-    }),
-  )
-
   const viewer = createViewer({
     kv,
     getSession: (request) => auth.getSession(request as never),
@@ -154,6 +142,19 @@ export function createApp(deps: AppDeps): Hono {
     idleMs: deps.sessionIdleMs,
   })
   const { currentAddress, readableAddress } = viewer
+
+  // The browser's only route to the chain, so every submission passes through us
+  app.route(
+    '/',
+    createRelay({
+      db: deps.db,
+      rpcUrl: deps.rpcUrl,
+      tokenAddress: deps.tokenAddress,
+      memoKeys: deps.memoKeys,
+      allowedOrigins,
+      currentAddress,
+    }),
+  )
 
   // ------------------------------------------------------------- config ----
   // Served at runtime, so a redeployed token needs no frontend rebuild
@@ -319,13 +320,6 @@ export function createApp(deps: AppDeps): Hono {
         spends: 'gas for every mint and burn',
       })
     }
-    if (deps.feePayerAddress) {
-      accounts.push({
-        role: 'fee payer',
-        address: deps.feePayerAddress,
-        spends: 'fees for users who cannot cover their own',
-      })
-    }
 
     const balances = await Promise.all(
       accounts.map(async (account) => ({
@@ -338,11 +332,6 @@ export function createApp(deps: AppDeps): Hono {
         ).toString(),
       })),
     )
-
-    const [sponsored] = await deps.db
-      .select({ count: sql<string>`count(*)` })
-      .from(submissions)
-      .where(eq(submissions.sponsored, true))
 
     // What putting this on chain has cost, summed from the receipts rather
     // than inferred from what is left. A mint and a burn are ACME's own
@@ -361,7 +350,6 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({
       token: 'pathUSD',
       accounts: balances,
-      sponsoredCount: Number(sponsored?.count ?? 0),
       // The float is an asset: it is what lets the next mint happen at all
       held: held.toString(),
       spent: spent.toString(),

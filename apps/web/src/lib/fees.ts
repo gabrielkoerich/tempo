@@ -2,23 +2,11 @@ import { encodeFunctionData, erc20Abi, isAddress } from 'viem'
 import { estimateGas, getGasPrice } from 'wagmi/actions'
 import { config } from './wagmi.config'
 
-// What a transfer will cost the sender, in AcmeUSD.
+// What a transfer costs the sender, in AcmeUSD.
 //
-// Two facts make this necessary rather than decorative. Fees are charged *on
-// top of* the transfer in the same token, so a user can never send their whole
-// balance. And the protocol reserves `gas_limit * gas_price` up front, not the
-// eventual cost, so the balance check has to use the reservation, or a user
-// who can afford the real fee still fails.
-//
-// Sending to an address that does not exist yet also costs far more, because
-// account creation is 250,000 gas. That is a ~17x difference, so it is shown
-// rather than discovered.
-// The parts, not just the total.
-//
-// This fee is not a constant: sending to an address that does not exist yet
-// pays 250,000 gas to create it, roughly seventeen times a plain transfer. A
-// user who sees only the total has no way to tell an expensive recipient from
-// an expensive network, so the pieces travel with it.
+// The parts travel with the total, because the fee moves with the recipient: a
+// first payment to a new address pays 250,000 gas to create it, about
+// seventeen times a plain transfer.
 export type TransferFee = { fee: bigint; gas: bigint; limit: bigint; gasPrice: bigint }
 
 export async function estimateTransferFee(input: {

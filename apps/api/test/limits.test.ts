@@ -11,7 +11,7 @@ import {
   rateLimits,
 } from '@acme/db'
 import { Hono } from 'hono'
-import { rateLimit, resetLimits } from '../src/limits.js'
+import { rateLimit, resetLimits, windowFor } from '../src/limits.js'
 
 const databaseUrl =
   process.env.TEST_DATABASE_URL ??
@@ -94,14 +94,56 @@ describe('a shared counter', () => {
   })
 })
 
+// Tested against a clock passed in rather than the wall clock. The first
+// version slept past a fifty millisecond window: it passed locally and failed
+// on CI, where two requests straddled the boundary and the second was counted
+// in a window of its own.
 describe('windows', () => {
-  test('a new window starts with a clean count', async () => {
-    const app = machine('t-window', 1, 50)
+  // Windows align to absolute multiples of their length, not to first use, so
+  // two callers arriving at different moments land in the same one
+  test('two moments inside one window share a key', () => {
+    const a = windowFor('k', 60_000, 960_000)
+    const b = windowFor('k', 60_000, 1_019_999)
+    expect(a.windowed).toBe('k:960000')
+    expect(b.windowed).toBe(a.windowed)
+  })
+
+  test('a moment past the boundary gets its own', () => {
+    const a = windowFor('k', 60_000, 1_000_000)
+    const b = windowFor('k', 60_000, 1_060_000)
+    expect(a.windowed).not.toBe(b.windowed)
+  })
+
+  test('the boundary is exclusive, so a window is exactly its length', () => {
+    const start = windowFor('k', 1_000, 5_000)
+    expect(windowFor('k', 1_000, 5_999).windowed).toBe(start.windowed)
+    expect(windowFor('k', 1_000, 6_000).windowed).not.toBe(start.windowed)
+  })
+
+  test('a window expires when it ends, not when it was first written to', () => {
+    // Two callers in one window must agree on when it dies, or the later one
+    // would extend it and the limit would never reset under steady traffic
+    const early = windowFor('k', 60_000, 960_000)
+    const late = windowFor('k', 60_000, 1_019_000)
+    expect(early.expiresAt.getTime()).toBe(late.expiresAt.getTime())
+    expect(early.expiresAt.getTime()).toBe(1_020_000)
+  })
+
+  test('different callers never share a window, however aligned', () => {
+    expect(windowFor('a', 60_000, 1_000_000).windowed).not.toBe(
+      windowFor('b', 60_000, 1_000_000).windowed,
+    )
+  })
+
+  test('a new window really does start clean', async () => {
+    // One window, exhausted, then a key from the next one: a fresh row
+    const app = machine('t-window', 1, 60_000)
     expect((await app.request('/', from('8.8.8.8'))).status).toBe(200)
     expect((await app.request('/', from('8.8.8.8'))).status).toBe(429)
 
-    await Bun.sleep(120)
-    expect((await app.request('/', from('8.8.8.8'))).status).toBe(200)
+    const next = windowFor('t-window:i:8.8.8.8', 60_000, Date.now() + 60_000)
+    const rows = await db.select().from(rateLimits)
+    expect(rows.some((row) => row.key === next.windowed)).toBe(false)
   })
 
   test('old rows are collectable, so the table does not grow forever', async () => {

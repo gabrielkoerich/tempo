@@ -2,7 +2,7 @@
 // and USD cents (integer). Floats are never used for either.
 
 // USD-denominated TIP-20 tokens on Tempo use 6 decimals
-export const TOKEN_DECIMALS = 6
+const TOKEN_DECIMALS = 6
 
 const ONE_TOKEN = 10n ** BigInt(TOKEN_DECIMALS)
 
@@ -82,11 +82,6 @@ export function formatCents(value: Cents | number): string {
   const negative = value < 0
   const abs = Math.abs(value)
   return `${negative ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`
-}
-
-// JSON numbers cannot hold base units safely, so the wire format is a string
-export function serializeAmount(value: TokenAmount | bigint): string {
-  return value.toString()
 }
 
 export function deserializeAmount(value: string): TokenAmount {

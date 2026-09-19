@@ -18,15 +18,15 @@ Reasoning and measurements live in `docs/DESIGN.md`. This file tracks the build.
 |---|---|
 | Structure | Vite SPA + Hono API + worker + Postgres, docker-compose |
 | Liabilities | Retail vs business, tagged at signup |
-| Fees | Users pay in AcmeUSD; relay sponsors when they cannot |
+| Fees | Users pay in AcmeUSD, charged on top. No sponsorship |
 | Offramp | `transferWithMemo` → indexer matches → issuer burns → USD released |
 | Client ↔ chain | All traffic via our `/rpc` relay. Browser never reaches Tempo |
-| Relay scope | Proxy + method allowlist + record before broadcast + sponsor |
+| Relay scope | Proxy + method allowlist + session + origin + sender check |
 | Confirmation | Live WS subscription. Polling only backfills gaps |
-| Keys | admin (cold-ish) / issuer (hot) / feePayer (hot), scoped per container |
+| Keys | admin and feePayer with the operator, issuer on the worker. The api holds none |
 | Controls | pause/unpause only. No supply cap, no freeze/seize |
 | Default fee token | `setUserToken` batched into the user's first send |
-| Hosting | Deferred. Containers now; Cloudflare revisited later |
+| Hosting | Fly. Three apps, one origin, Postgres a container we own |
 
 **Hard invariant: no unbacked coins.** Supply is created only by a settled
 onramp and burned only by a settled redemption.
@@ -37,7 +37,7 @@ onramp and burned only by a settled redemption.
 - Token **`0x20C00000000000000000000067bd09f4379F0780`**, quoteToken pathUSD
 - admin `0xD23A…89c4` · issuer `0xeE59…9bd9` · feePayer `0xB125…Ac91`
 - Fee pools seeded: pathUSD 500, BetaUSD 500 (both single-sided)
-- 309 tests · `bun run check` green · CI runs the same gate, then deploys
+- 428 tests · `bun run check` green · CI runs the same gate, then deploys
 - Tests run against `acme_test`; they refuse to touch the live database
 
 ## Done
@@ -194,6 +194,14 @@ deployed app. Both found things reading the code had not.
 ## To do
 
 **Correctness and safety**
+- [x] Fee sponsorship removed, with the key it needed. The api signs nothing now
+- [x] `submissions` dropped. Written by a path that never ran, and the chain is
+      already the record for a user send
+- [x] `/rpc` closed. It answered anyone, and CORS does not stop a caller that is
+      not a browser, so the node ACME pays for was a free public gateway. Now a
+      session for everything but the two quote methods the signed-out page needs,
+      plus an `Origin` check. `APP_ORIGIN` takes a list, since the app answers on
+      two origins locally
 - [ ] Dead code and dead schema. `addressFromPublicKey` was exported and never
       called, and the comment above `kv_entries` described data that has never
       been in it. Worth a pass over columns, tables and exports for others
@@ -204,12 +212,15 @@ deployed app. Both found things reading the code had not.
       a per-process `Map`, exact on one machine and doubling when the standby
       autostarts, which load is what triggers
 - [ ] Admin audit log. Nothing records which admin read what
-- [ ] Sponsorship spend cap. Rate limits cap how often a user can be sponsored,
-      never how much
-- [ ] Sponsorship fallback when a user's AcmeUSD cannot cover its own fee
 - [ ] Worker runs the reconciler periodically; needs `reconcile` and
       `liabilities` lifted into a shared package first
 - [ ] Worker re-seeds pools as validator preferences shift
+- [ ] Advisory lock around the indexer sweep, before a second worker exists.
+      `SKIP LOCKED` already makes the queue safe for two, but `catchUp` and
+      `audit` have no cross-process guard, and `ingest` deletes and reinserts a
+      block range when repairing. Correct today on one machine and by
+      idempotency rather than by design. A re-entrancy flag on the sweep would
+      also make the single-process case intentional
 
 **Admin**
 - [x] Fees are labelled what they are. "Accumulated earnings" claimed a profit

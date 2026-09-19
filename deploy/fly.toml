@@ -61,17 +61,17 @@ primary_region = "iad"
 
 # Secrets, set with `fly secrets set`, never in this file:
 #   DATABASE_URL           postgres://…@acme-usd-db.internal:5432/acme
-#   FEE_PAYER_PRIVATE_KEY  sponsorship
 #   ADMIN_ADDRESSES        comma-separated wallets that may see the admin page
 #   ACME_USD_ADDRESS       printed by `acme token:create`
 #   ACME_USD_FROM_BLOCK    printed by `acme token:create`
 #   ISSUER_ADDRESS         printed by `acme bootstrap`
 #   MEMO_SECRET            keys onchain memos, permanent for the deployment
 #
-# Two keys are absent on purpose. ISSUER_PRIVATE_KEY belongs to the worker app
-# alone, and the api warns at boot if it arrives here. ADMIN_PRIVATE_KEY is not
-# deployed at all: nothing running reads it, so it stays with the operator and
-# pause is a CLI action.
+# Three keys are absent on purpose. The api signs nothing, so it reads no key
+# and warns at boot if ISSUER_PRIVATE_KEY or FEE_PAYER_PRIVATE_KEY arrives.
+# ISSUER_PRIVATE_KEY belongs to the worker app alone, FEE_PAYER_PRIVATE_KEY to
+# the operator running `acme` top-ups. ADMIN_PRIVATE_KEY is deployed nowhere, so
+# pause stays a CLI action.
 
 [[vm]]
   processes = ["web"]

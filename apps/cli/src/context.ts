@@ -81,14 +81,3 @@ export const usd = (amount: bigint): string => formatUnits(amount, 6)
 export const step = (message: string): void => console.log(`\n▸ ${message}`)
 
 // Commands are operator tools, so a failure should read as one line, not a stack
-export async function withContext(run: (context: Context) => Promise<void>): Promise<void> {
-  const context = createContext()
-  try {
-    await run(context)
-  } catch (error) {
-    console.error(`\nerror: ${(error as Error).message}`)
-    process.exitCode = 1
-  } finally {
-    await context.close()
-  }
-}

@@ -213,11 +213,7 @@ describeIfSession('what a response is allowed to say', () => {
     const response = await fetch(`${api}/admin/float`, { headers: as(ADMIN) })
     expect(response.status).toBe(200)
 
-    const body = (await response.json()) as {
-      accounts: { balance: string; address: string }[]
-      sponsoredCount: number
-    }
-    expect(typeof body.sponsoredCount).toBe('number')
+    const body = (await response.json()) as { accounts: { balance: string }[] }
     for (const account of body.accounts) {
       expect(account.balance).toMatch(/^\d+$/)
       expect(() => BigInt(account.balance)).not.toThrow()

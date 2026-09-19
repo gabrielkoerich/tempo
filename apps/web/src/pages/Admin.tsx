@@ -71,8 +71,6 @@ export function Admin({ onClose }: { onClose: () => void }): React.ReactElement 
 
           {BigInt(data.unattributed) > 0n && <Unattributed />}
 
-          <NetworkCosts float={float.data} />
-
           <Checks check={check} />
         </>
       )}
@@ -131,100 +129,91 @@ function BalanceSheet({
     <>
       <h2 className="section-title">Balance sheet</h2>
 
+      {/* Report form, one column. Two columns put a short asset side against
+          a long claims side and left half the sheet empty. Line items sit in
+          the inner column and section totals in the outer one, which is what
+          lets the grand total line up with the totals it sums. */}
       <div className="sheet">
-        <section>
-          <h3 className="sheet-heading">Assets</h3>
-          <ul className="ledger">
-            <Row
-              label="Dollar reserve"
-              hint="held against every token in existence"
-              amount={reserve}
-            />
-            <Row
-              label="Gas float"
-              hint={`${float?.token ?? 'pathUSD'}, what pays the network to mint and burn`}
-              amount={gas}
-            />
-          </ul>
-          <p className="sheet-total">
-            <span>Total assets</span>
-            <Amount base={assets} exact />
-          </p>
-        </section>
-
-        <section>
-          <h3 className="sheet-heading">Liabilities</h3>
-          <ul className="ledger">
-            {/* One line, with the split under it. Two rows for the same kind
-                of claim made this column twice the height of the other, and
-                the split is a breakdown of customer money rather than two
-                unrelated things. */}
-            <Row
-              label="Customer accounts"
-              hint="redeemable today"
-              amount={customers}
-              parts={[
-                ['personal', data.retail],
-                ['business', data.business],
-                ...(BigInt(data.unverified) > 0n
-                  ? ([['not yet classified', data.unverified]] as [string, string][])
-                  : []),
-              ]}
-            />
-            {BigInt(data.unattributed) > 0n && (
-              <Row
-                label="Held outside our records"
-                hint="an address we have no account for"
-                amount={data.unattributed}
-              />
+        <h3 className="sheet-heading">Assets</h3>
+        <ul className="ledger">
+          <Row label="Dollar reserve" hint="backs every token" amount={reserve} />
+          <Row
+            label="Gas float"
+            hint={float?.token ?? 'pathUSD'}
+            amount={gas}
+            parts={(float?.accounts ?? []).map(
+              (account) => [account.role, account.balance] as [string, string],
             )}
-            {BigInt(data.issuer) > 0n && (
-              <Row
-                label="Redemptions in progress"
-                hint="received, not yet burned. Dollars still owed"
-                amount={data.issuer}
-              />
-            )}
-            {network > 0n && (
-              <Row
-                label="Fees held by the network"
-                hint="spent by users, redeemable by whoever holds them. Still owed"
-                amount={network}
-              />
-            )}
-          </ul>
-          <p className="sheet-total">
-            <span>Total liabilities</span>
-            <Amount base={liabilities} exact />
-          </p>
+            last
+          />
+        </ul>
+        <Total label="Total assets" amount={assets} />
 
-          <h3 className="sheet-heading sheet-group">Equity</h3>
-          <ul className="ledger">
+        <h3 className="sheet-heading sheet-group">Liabilities</h3>
+        <ul className="ledger">
+          {/* One line, with the split under it. A row each made this the same
+              kind of claim twice over. */}
+          <Row
+            label="Customer accounts"
+            hint="redeemable today"
+            amount={customers}
+            parts={[
+              ['personal', data.retail],
+              ['business', data.business],
+              ...(BigInt(data.unverified) > 0n
+                ? ([['not yet classified', data.unverified]] as [string, string][])
+                : []),
+            ]}
+          />
+          {BigInt(data.unattributed) > 0n && (
             <Row
-              label="Contributed capital"
-              hint={`${float?.token ?? 'pathUSD'} funded in, to pay the network with`}
-              amount={contributed}
+              label="Held outside our records"
+              hint="no account on file"
+              amount={data.unattributed}
             />
+          )}
+          {BigInt(data.issuer) > 0n && (
             <Row
-              label={retained < 0n ? 'Accumulated deficit' : 'Retained earnings'}
-              hint="gas on every mint and burn, against no fee revenue of our own"
-              amount={retained}
+              label="Redemptions in progress"
+              hint="received, not yet burned"
+              amount={data.issuer}
             />
-          </ul>
-          <p className="sheet-total">
-            <span>Total equity</span>
-            <Amount base={equity} exact />
-          </p>
+          )}
+          {network > 0n && (
+            <Row
+              label="Fees held by the network"
+              hint="spent, still redeemable"
+              amount={network}
+              last
+            />
+          )}
+        </ul>
+        <Total label="Total liabilities" amount={liabilities} />
 
-          <p className="sheet-total sheet-grand">
-            <span>Total liabilities and equity</span>
-            <Amount base={claimed} exact />
-          </p>
-        </section>
+        <h3 className="sheet-heading sheet-group">Equity</h3>
+        <ul className="ledger">
+          <Row
+            label="Contributed capital"
+            hint={`${float?.token ?? 'pathUSD'} funded in`}
+            amount={contributed}
+          />
+          <Row
+            label={retained < 0n ? 'Accumulated deficit' : 'Retained earnings'}
+            hint="gas, against no revenue of our own"
+            amount={retained}
+            last
+          />
+        </ul>
+        <Total label="Total equity" amount={equity} />
+
+        <Total label="Total liabilities and equity" amount={claimed} grand />
       </div>
 
+      {/* One shape either way. The agreeing version had no border and sat
+          flush, the differing one carried a border and padding, so the sentence
+          moved seventeen pixels depending on whether the books balanced. */}
       <p
-        className={balances ? 'hint sheet-verdict' : 'notice error'}
+        className={`notice sheet-verdict ${balances ? 'agrees' : 'error'}`}
         role={balances ? undefined : 'alert'}
       >
         {balances
@@ -240,6 +229,7 @@ function Row({
   hint,
   amount,
   parts,
+  last,
   strong,
 }: {
   label: string
@@ -248,18 +238,21 @@ function Row({
   // What the figure is made of, when the split is worth reporting but does not
   // deserve a line of its own
   parts?: [string, string | bigint][]
+  // The last item before a total, which carries the rule that closes the group
+  last?: boolean
   strong?: boolean
 }): React.ReactElement {
   return (
-    <li>
+    <li className={last ? 'before-total' : undefined}>
       <span className="entry-what" style={strong ? { fontWeight: 700 } : undefined}>
         {label}
+        <span className="row-hint">{hint}</span>
       </span>
-      <span className="entry-amount">
+      <span className="entry-amount line-amount">
         <Amount base={amount} exact />
       </span>
+      <span className="entry-amount total-amount" />
       <span className="entry-when">
-        {hint}
         {parts && (
           <span className="row-parts">
             {parts.map(([name, value]) => (
@@ -335,54 +328,6 @@ function Holder({ holder }: { holder: UnattributedHolder }): React.ReactElement 
   )
 }
 
-// What running the token costs, which the balance sheet above cannot show.
-//
-// Users pay fees in AcmeUSD and that lands in the fee manager. Every cost
-// behind it is paid in pathUSD: gas on each mint and burn, the fee a sponsored
-// user did not pay, and the pools that make AcmeUSD spendable at all. A sheet
-// denominated in one token cannot hold the other, so the two sit side by side
-// rather than netted into a number that would be neither.
-//
-// Balances, not spend. Nothing records what a transaction's gas cost, so what
-// is left is the honest figure and what has gone is not yet knowable.
-function NetworkCosts({ float }: { float: NetworkFloat | undefined }): React.ReactElement | null {
-  if (!float || float.accounts.length === 0) {
-    return null
-  }
-
-  return (
-    <section className="sheet-group">
-      <h2 className="section-title">Where the gas float sits</h2>
-      <p className="hint">
-        The same {float.token} the sheet counts as an asset, split by the key that holds it. A dry
-        account stops the work it pays for, whatever the total says.
-      </p>
-
-      <ul className="ledger">
-        {float.accounts.map((account) => (
-          <li key={account.address}>
-            <span className="entry-what">
-              {account.role.charAt(0).toUpperCase() + account.role.slice(1)}
-              <span className="entry-hint">{account.spends}</span>
-            </span>
-            <span className="entry-amount">
-              <Amount base={account.balance} exact />
-            </span>
-            <span className="entry-when">{float.token} remaining</span>
-          </li>
-        ))}
-      </ul>
-
-      <p className="hint">
-        {float.sponsoredCount === 0
-          ? 'No fee has been sponsored yet.'
-          : `ACME has covered the fee on ${float.sponsoredCount} transaction(s).`}{' '}
-        What that cost is not recorded, only what the accounts have left.
-      </p>
-    </section>
-  )
-}
-
 // What the reconciler found.
 //
 // Every defect so far left the system working and silent, so an admin needs to
@@ -430,5 +375,27 @@ function FindingRow({ finding }: { finding: Finding }): React.ReactElement {
         </span>
       )}
     </li>
+  )
+}
+
+// A section total, in the outer column. Keeping line items and totals in
+// separate columns is what lets the grand total line up with what it sums.
+function Total({
+  label,
+  amount,
+  grand,
+}: {
+  label: string
+  amount: bigint
+  grand?: boolean
+}): React.ReactElement {
+  return (
+    <p className={`sheet-total${grand ? ' sheet-grand' : ''}`}>
+      <span>{label}</span>
+      <span className="line-amount" />
+      <span className="total-amount">
+        <Amount base={amount} exact />
+      </span>
+    </p>
   )
 }

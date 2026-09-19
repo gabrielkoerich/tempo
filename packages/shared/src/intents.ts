@@ -90,12 +90,4 @@ export function isTerminalOfframp(status: OfframpStatus): boolean {
   return OFFRAMP[status].length === 0
 }
 
-// States the worker should pick up and drive forward
-export const ONRAMP_WORK: readonly OnrampStatus[] = ['payment_authorized', 'mint_failed']
-export const OFFRAMP_WORK: readonly OfframpStatus[] = ['transfer_detected', 'burn_failed', 'burned']
-
-// States whose outcome is unknown until the chain says otherwise
-export const ONRAMP_IN_FLIGHT: readonly OnrampStatus[] = ['mint_pending']
-export const OFFRAMP_IN_FLIGHT: readonly OfframpStatus[] = ['burn_pending']
-
 export { OFFRAMP as offrampTransitions, ONRAMP as onrampTransitions }

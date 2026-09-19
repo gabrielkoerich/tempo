@@ -6,7 +6,7 @@ Stablecoin issuer on Tempo.
 
 **No unbacked coins.** Supply is created only by a settled onramp, burned only by a settled redemption. Money before tokens on the way in, tokens before money on the way out. If a change reorders those, it is wrong.
 
-A database transaction and a chain transaction cannot commit together, so every transition commits *before* the side effect it authorizes. States are declared in `packages/shared/src/intents.ts`. Add a state there, not with an `if`.
+A database transaction and a chain transaction cannot commit together, so every transition commits *before* the side effect it authorizes. States are declared in [`packages/shared/src/intents.ts`](packages/shared/src/intents.ts). Add a state there, not with an `if`.
 
 ## Keys
 
@@ -34,10 +34,10 @@ Tests need `TEST_DATABASE_URL` pointing at `acme_test`. They refuse to run again
 
 | file | holds |
 |---|---|
-| `README.md` | what it is, how to run it locally |
-| `docs/DESIGN.md` | why it is built this way, and what each choice cost |
-| `docs/DEPLOY.md` | releasing and operating it |
-| `docs/PLAN.md` | the build log, what is done and what is not |
+| [README.md](README.md) | what it is, how to run it locally |
+| [docs/DESIGN.md](docs/DESIGN.md) | why it is built this way, and what each choice cost |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | releasing and operating it |
+| [docs/PLAN.md](docs/PLAN.md) | the build log, what is done and what is not |
 
 One idea lives in one file. If it is already written somewhere, link it.
 

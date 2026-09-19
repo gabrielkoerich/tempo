@@ -82,8 +82,8 @@ Known gaps, in the order I would fix them.
 
 **Back up the database.** Fly snapshots the volume daily, 5 days retention. A day of RPO means losing the payments behind tokens the chain still holds, so supply stays real and its backing becomes unprovable. One machine, no replica, restore never tested. Fix: `pg_dump` to object storage, then a managed provider for PITR and failover. Any provider will do, the app takes only a `DATABASE_URL`, and off Fly it costs TLS and latency.
 
-**Deploy the alert rules.** They are written and not running, so nothing pages. See Monitoring above.
+**Deploy the alert rules.** They are written and not running, so nothing pages. See [Monitoring](#monitoring).
 
 **Fee pool depletion.** Nothing watches the pools. If the AcmeUSD side empties, transfers stop being priceable and fail, which looks like an outage with no error to explain it.
 
-**A second worker.** Needs an advisory lock around the indexer sweep first, for the reason in DESIGN.md.
+**A second worker.** Needs an advisory lock around the indexer sweep first, for the reason in [DESIGN.md](DESIGN.md#scaling-the-worker-needs-an-advisory-lock-first).

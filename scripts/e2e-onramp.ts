@@ -11,6 +11,7 @@ import { and, eq } from 'drizzle-orm'
 import { Secp256k1 } from 'ox'
 import { formatUnits } from 'viem'
 import { Account, createClient } from 'viem/tempo'
+import { createOnramp } from '../apps/api/src/onramp.js'
 
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) {
@@ -53,8 +54,6 @@ if (!user) {
   throw new Error('could not create test user')
 }
 console.log(`test user ${wallet.address}`)
-
-const { createOnramp } = await import('../apps/api/src/onramp.js')
 
 const supplyBefore = (await client.token.getMetadata({ token })).totalSupply
 console.log(`supply before ${formatUnits(supplyBefore, 6)}\n`)

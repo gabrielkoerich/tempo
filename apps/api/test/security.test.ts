@@ -4,6 +4,8 @@
 // route was unmetered, no security header was set, and two reads answered for
 // any address with no session at all.
 import { describe, expect, test } from 'bun:test'
+import { Secp256k1 } from 'ox'
+import { Account } from 'viem/tempo'
 
 const api = process.env.TEST_API_URL ?? 'http://localhost:8787'
 const describeIfApi = process.env.SKIP_SIWE ? describe.skip : describe
@@ -110,8 +112,6 @@ describeIfApi('session lifetime', () => {
     // A session cannot move money, since no access key is issued and every
     // transfer needs a fresh passkey. It can read a balance and a history,
     // which is a day of exposure on a shared computer without this.
-    const { Secp256k1 } = await import('ox')
-    const { Account } = await import('viem/tempo')
     const account = Account.fromSecp256k1(Secp256k1.randomPrivateKey())
 
     const issued = await (

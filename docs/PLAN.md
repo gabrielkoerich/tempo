@@ -17,7 +17,7 @@ Reasoning and measurements live in `docs/DESIGN.md`. This file tracks the build.
 | Decision | Choice |
 |---|---|
 | Structure | Vite SPA + Hono API + worker + Postgres, docker-compose |
-| Liabilities | Retail vs business, tagged at signup |
+| Liabilities | Retail vs business, from the provider at first payment, written once |
 | Fees | Users pay in AcmeUSD, charged on top. No sponsorship |
 | Offramp | `transferWithMemo` → indexer matches → issuer burns → USD released |
 | Client ↔ chain | All traffic via our `/rpc` relay. Browser never reaches Tempo |
@@ -27,6 +27,7 @@ Reasoning and measurements live in `docs/DESIGN.md`. This file tracks the build.
 | Controls | pause/unpause only. No supply cap, no freeze/seize |
 | Default fee token | `setUserToken` batched into the user's first send |
 | Hosting | Fly. Three apps, one origin, Postgres a container we own |
+| Releases | `master` is protected. PR + green `check` and `docker`, then merge deploys |
 
 **Hard invariant: no unbacked coins.** Supply is created only by a settled
 onramp and burned only by a settled redemption.
@@ -34,9 +35,9 @@ onramp and burned only by a settled redemption.
 ## Live state
 
 - Deployed at **https://acme-usd.fly.dev**, three Fly apps in `iad`
-- Token **`0x20C00000000000000000000067bd09f4379F0780`**, quoteToken pathUSD
+- AcmeUSD at **`0x20C00000000000000000000067bd09f4379F0780`**, priced against pathUSD for fees
 - admin `0xD23A…89c4` · issuer `0xeE59…9bd9` · feePayer `0xB125…Ac91`
-- Fee pools seeded: pathUSD 500, BetaUSD 500 (both single-sided)
+- Fee pools were seeded with 500 pathUSD and 500 BetaUSD, both single-sided. Fees draw them down
 - 428 tests · `bun run check` green · CI runs the same gate, then deploys
 - Tests run against `acme_test`; they refuse to touch the live database
 

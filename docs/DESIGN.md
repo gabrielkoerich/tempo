@@ -108,7 +108,7 @@ The Tempo docs say to use different addresses for different roles. There are thr
 
 | key | roles | used by | exposure |
 |---|---|---|---|
-| **admin** | `defaultAdmin`, `pause`, `unpause` | bootstrap, admin page | cold-ish |
+| **admin** | `defaultAdmin`, `pause`, `unpause` | bootstrap and the CLI, never a server | cold-ish |
 | **issuer** | `issuer` | worker | hot |
 | **feePayer** | none | cli, to fund fee pools | operator |
 
@@ -453,7 +453,7 @@ Supply provenance is auditable without our bookkeeping. Every mint is a `Transfe
 
 ## The reconciler
 
-Nine checks compare the chain against what we recorded. They deliberately do not trust our own bookkeeping.
+Ten checks compare the chain against what we recorded. They deliberately do not trust our own bookkeeping.
 
 | check | severity |
 |---|---|
@@ -466,6 +466,7 @@ Nine checks compare the chain against what we recorded. They deliberately do not
 | onramps past the retry cap | warning |
 | a redemption funded from the wrong wallet | critical |
 | a redemption funded more than once | critical |
+| a charge whose outcome never came back | critical |
 
 Two of these reproduce defects that actually happened. Both are covered by tests that recreate the exact conditions.
 
@@ -857,7 +858,7 @@ The alternative was setting them once with `flyctl secrets set` and treating Fly
 
 It was rejected for a reason that only shows up later: nothing then records what the deployment is supposed to have. A secret set by hand eighteen months ago is invisible, and the first time anyone notices it is missing is when the worker cannot mint. The workflow now fails before releasing if any required secret is absent, which is only possible because it knows the full list.
 
-GitHub holds `ISSUER_PRIVATE_KEY`, the one key that can create supply. Repository admin is therefore equivalent to treasury access. A release is the only path from a stored secret to a running process that can sign, and the deploy job's environment is where a reviewer list would gate that. None is set today, so any push to `master` releases.
+GitHub holds `ISSUER_PRIVATE_KEY`, the one key that can create supply. Repository admin is therefore equivalent to treasury access. A release is the only path from a stored secret to a running process that can sign, and the deploy job's environment is where a reviewer list would gate that. None is set today, so any merge to `master` releases.
 
 Three details in the implementation matter more than they look.
 

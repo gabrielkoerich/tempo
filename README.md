@@ -300,7 +300,7 @@ docker compose logs -f worker
 
 ## Deploying
 
-Three Fly apps, released from CI on a push to `master`. See **[docs/DEPLOY.md](docs/DEPLOY.md)** for the app split, the secrets it needs, and what production alerts on.
+Three Fly apps, released from CI when a pull request merges to `master`. See **[docs/DEPLOY.md](docs/DEPLOY.md)** for the app split, the secrets it needs, and what production alerts on.
 
 ## License
 

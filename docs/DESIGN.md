@@ -615,7 +615,7 @@ So an onramp is not instant in the strict sense. The API returns when the paymen
 
 Redis is the better tool for most of that list. `INCR` with a native TTL is the entire rate limiter, with no row to collect and no write landing on the database that records the money. Sessions are a cache with an expiry, which is what Redis is. Streams would give the consumer groups and offsets that `LISTEN/NOTIFY` structurally cannot.
 
-It is still one service too many here. One database means one backup story, one failure domain, one thing to restore, and the requirement that every dependency be containerised makes a managed Redis awkward besides. The seams are narrow enough that changing this is a small day's work: the limiter is one function, and sessions already sit behind a `Kv` interface.
+It is still one service too many here. One database means one backup story, one failure domain, one thing to restore. The seams are narrow enough that changing this is a small day's work: the limiter is one function, and sessions already sit behind a `Kv` interface.
 
 `kv_entries` holds no credential material, whatever its schema comment used to claim. `Handler.webAuthn` is never mounted and sign-in recovers the address from a SIWE signature, so the table is challenges, sessions and idle markers, all expiring. Losing it signs everyone out and costs nothing else, which makes it the easiest thing here to move rather than the hardest.
 
@@ -649,7 +649,7 @@ Two properties of NOTIFY are worth having anyway. It fires on commit, not on cal
 
 A real broker, SQS or Pub/Sub or Redis Streams or Kafka, would buy durable delivery, consumer offsets to resume from, retries and a dead-letter queue, fan-out to more than one consumer, and backpressure. Every one of those is a thing this design hand-rolls or does without: the retry cap and backoff live in `claimNext`, the dead-letter queue is `mint_failed` past its cap plus a reconciler check, and there is no fan-out because there is one consumer.
 
-Those hand-rolled parts are ours to get right, and the ceiling is low: one worker, claimed row by row, with no way to resume a consumer at an offset. At this volume that is the right trade, and the requirement that every dependency be containerised makes a managed broker awkward besides. At a volume where minting is the bottleneck, or where more than one consumer needs the same event, the table stops being enough and this is the first thing to replace.
+Those hand-rolled parts are ours to get right, and the ceiling is low: one worker, claimed row by row, with no way to resume a consumer at an offset. At this volume that is the right trade. At a volume where minting is the bottleneck, or where more than one consumer needs the same event, the table stops being enough and this is the first thing to replace.
 
 ### Scaling the worker needs an advisory lock first
 

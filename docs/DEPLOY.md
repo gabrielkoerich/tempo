@@ -80,7 +80,7 @@ The reconciler itself is not a manual step: `/metrics` runs it on every scrape, 
 
 Known gaps, in the order I would fix them.
 
-**Back up the database.** One machine, one 1GB volume, no snapshots, no replica. Losing the volume loses the ledger: chain events replay from the chain, but users, intents and the reserve ledger do not. A scheduled `pg_dump` to object storage is an afternoon's work and closes most of the risk. Managed Postgres closes the rest, with point-in-time recovery and failover, and it was rejected only because the brief requires every dependency containerized. For a real issuer that requirement is the thing to question, not the database.
+**Back up the database.** Fly snapshots the volume daily and keeps 5 days (`auto_backup_enabled`, `snapshot_retention`). That is block-level and crash-consistent, not a verified Postgres backup, the window is short, and the restore has never been tested. There is one machine and no replica, so any failure is downtime. Chain events replay from the chain; users, intents and the reserve ledger do not. A scheduled `pg_dump` to object storage closes most of the gap. Managed Postgres closes the rest with point-in-time recovery and failover, and was rejected only because the brief requires every dependency containerized. For a real issuer, that requirement is the thing to question.
 
 **Deploy the alert rules.** They are written and not running, so nothing pages. See Monitoring above.
 

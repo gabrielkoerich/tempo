@@ -34,9 +34,9 @@ onramp and burned only by a settled redemption.
 ## Live state
 
 - Deployed at **https://acme-usd.fly.dev**, three Fly apps in `iad`
-- Token **`0x20C00000000000000000000067bd09f4379F0780`**, quoteToken pathUSD
+- AcmeUSD at **`0x20C00000000000000000000067bd09f4379F0780`**, priced against pathUSD for fees
 - admin `0xD23A…89c4` · issuer `0xeE59…9bd9` · feePayer `0xB125…Ac91`
-- Fee pools seeded: pathUSD 500, BetaUSD 500 (both single-sided)
+- Fee pools were seeded with 500 pathUSD and 500 BetaUSD, both single-sided. Fees draw them down
 - 428 tests · `bun run check` green · CI runs the same gate, then deploys
 - Tests run against `acme_test`; they refuse to touch the live database
 

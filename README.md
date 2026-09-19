@@ -34,7 +34,7 @@ browser ──► web       nginx serves the app and proxies /api
          postgres ◄── worker   watches the chain, mints, burns
 ```
 
-- **web** serves the built single-page app. It also proxies `/api` to the api service, which keeps the app and the API on one origin. That matters because the session is a cookie, and a cross-site cookie would not be sent.
+- **web** serves the built single-page app and proxies `/api` to the api service, so both share an origin.
 - **api** is the only thing the browser talks to. It handles sign-in, serves every read from Postgres, and relays chain traffic, so policy has one place to live. It holds no key at all and warns at boot if one reaches it.
 - **worker** does everything that touches money on chain. It holds a live websocket to Tempo, indexes AcmeUSD movements, mints settled onramps, and burns redemptions. It holds the issuer key and nothing else, and takes no public traffic.
 - **postgres** holds users, payment intents, the dollar reserve ledger, and indexed chain events. The indexed events are derived, so `bun run acme index:replay` can rebuild them from the chain at any time.
@@ -84,7 +84,7 @@ Copy `.env.example` to `.env` and fill it in. Nothing has a dangerous default: a
 
 | variable | default | notes |
 |---|---|---|
-| `APP_ORIGIN` | `http://localhost:5173` | Pins the SIWE domain and decides the cookie `Secure` flag. The SDK ignores forwarded headers when it is set, so a wrong value fails sign-in with no obvious cause |
+| `APP_ORIGIN` | both local origins | Comma separated, first is canonical. Pins the SIWE domain and the cookie `Secure` flag, so a wrong value fails sign-in with no obvious cause |
 | `TEMPO_RPC_URL` | `https://rpc.moderato.tempo.xyz` | |
 | `TEMPO_WALLET_HOST` | `https://wallet.tempo.xyz` | |
 | `PORT` | `8787` | The api's listen port |
@@ -102,8 +102,6 @@ Two more exist and **must not be set in production**. Compose and CI set both, b
 | `SESSION_IDLE_MS` | `4000` in compose and CI | Shortens the 30 minute idle timeout |
 
 Neither has a production default: unset, the code uses 60s and 30 minutes.
-
-Rotating `MEMO_SECRET` is not routine. It invalidates every memo already on chain, so any redemption in flight stops matching and has to be settled by hand.
 
 ## Quickstart
 
@@ -149,11 +147,9 @@ Least privilege, enforced at the container boundary.
 | issuer | `issuer` | worker only |
 | feePayer | none | cli only, to fund fee pools |
 
-The admin key is the one that never reaches a server. No running service reads it, so there is no long-lived process able to pause the token or grant a role. That holds only because pausing is a CLI action: putting it on the admin page would mean the key sitting warm in a public service, traded for saving an operator a terminal.
+The admin key never reaches a server, which is only possible because pausing is a CLI action. If the issuer key leaks, the admin key revokes it, and `bootstrap` fails if the issuer ever holds `DEFAULT_ADMIN_ROLE`.
 
-`MEMO_SECRET` is generated alongside them. It is not a chain key and moves no money. It keys the memo that ties an onchain movement to the ledger row that authorized it, so every service needs the same value and rotating it orphans any redemption already in flight.
-
-The API never receives the issuer key, so no bug in the public service can mint. The worker never receives the admin key, so it cannot grant itself roles or pause the token. If the issuer key leaks, the admin key revokes it. `bootstrap` asserts this and fails if the issuer ever holds `DEFAULT_ADMIN_ROLE`.
+`MEMO_SECRET` is generated alongside them. It moves no money, it keys the memo tying an onchain movement to the row that authorized it, so every service needs the same value and rotating it orphans any redemption in flight.
 
 ## The CLI
 
@@ -169,7 +165,7 @@ bun run acme admin:airdrop    # request testnet stablecoins for our keys, or any
 bun run acme admin:reconcile  # check that the ledger agrees with the chain
 ```
 
-This is the one part of the project with a containerized equivalent, for anyone without Bun. The command after the prefix is identical:
+Without Bun:
 
 ```bash
 docker compose run --rm cli admin:reconcile
@@ -212,11 +208,9 @@ bun run acme db:migrate   # with TEST_DATABASE_URL set
 
 Optional. Every flow works over plain HTTP, so skip this unless you want local behaviour to match production.
 
-Nothing in the quickstart uses it. `APP_ORIGIN` defaults to `http://localhost:5173` and Caddy sits behind the `tls` profile, so `docker compose up` never starts it.
+Caddy sits behind the `tls` profile, so `docker compose up` never starts it.
 
-The wallet opens in a popup either way, because we ask for one: `Dialog.popup()` in `wagmi.config.ts`. Left to itself the SDK mounts an iframe on a secure origin, and `wallet.tempo.xyz` answers that frame with `X-Frame-Options: DENY`, so sign-in was a dead button on the deployed site while working locally over HTTP. The passkey ceremony runs on `wallet.tempo.xyz`, which is HTTPS regardless of what serves this app.
-
-What HTTPS actually changes here is the session cookie's `Secure` flag, and matching production's origin handling.
+What HTTPS changes locally is the cookie's `Secure` flag and matching production's origin handling.
 
 To develop against a secure origin:
 
@@ -227,11 +221,9 @@ sudo security add-trusted-cert -d -r trustRoot \
   -k /Library/Keychains/System.keychain /tmp/caddy-root.crt
 ```
 
-Set `APP_ORIGIN=https://localhost:8443`, restart the api, and open https://localhost:8443.
+`APP_ORIGIN` already lists both local origins, so just open https://localhost:8443.
 
 Caddy generates its own CA and keeps it in the `caddy-data` volume. Removing that volume generates a new one, and the copy you trusted stops matching. The symptom is a certificate warning after everything worked before. Repeat the two commands above to trust the new root.
-
-None of this applies in production. Fly terminates TLS with a real certificate, so there is nothing to generate or trust.
 
 ## Development without Docker
 
@@ -245,7 +237,7 @@ bun run dev:worker
 bun run dev:web
 ```
 
-The Vite dev server proxies `/api` to the API, so dev and production are both same origin and the session cookie behaves identically in each.
+The Vite dev server proxies `/api` too, so dev matches production.
 
 ## Test cards and accounts
 
@@ -296,29 +288,6 @@ The idle marker is written at most once every two minutes, which keeps the timeo
 
 A session on its own cannot move money. No access key is requested at connect time, so every transfer needs a fresh passkey from the wallet. What a stolen cookie exposes is a balance and a history, which is why the timeout is worth having and why it is not the only thing standing between an attacker and the funds.
 
-## Monitoring
-
-Services log one JSON object per line to stdout. Fly captures that with no agent and stores it in VictoriaLogs, so `level:error service:worker` is a query rather than a grep. The CLI still prints sentences, because an operator reading a terminal is not a log consumer.
-
-Fly has no alerting of its own, so anything worth waking someone for is a metric, not a log line. The api exposes `/metrics` in Prometheus format and `deploy/fly.toml` tells Fly's managed Prometheus to scrape it over the private network. It is not publicly reachable: it sits outside `/api`, the only prefix nginx forwards, and nginx refuses `/api/metrics` on top of that.
-
-**No alert is currently firing.** The rules in [`deploy/grafana/alerting.yaml`](deploy/grafana/alerting.yaml) are written down, not deployed. Fly's Grafana is the open-source build against a query-only Prometheus, so it cannot be provisioned from a file: rules created there live in its database and nowhere else, and someone has to import this one through its alert rules page. A self-hosted Grafana mounts the same file at `/etc/grafana/provisioning/alerting` and applies it on start.
-
-They are kept as a file anyway, so what production should watch for is reviewable and diffable rather than living in one person's browser.
-
-| condition | means |
-|---|---|
-| `acme_reconcile_findings{kind="under_reserved"} > 0` | supply is not fully backed. Stop issuing |
-| `acme_reconcile_findings{severity="critical"} > 0` | the ledger and the chain disagree |
-| `acme_offramps_awaiting_payout > 0` for 10m | tokens burned, dollars not sent. The user has neither |
-| `acme_onramps_exhausted > 0` | a payment was taken and never minted |
-| `acme_indexer_lag_blocks > 500` | balances are stale, so every figure is suspect |
-| `absent(acme_supply_tokens)` | nothing is being scraped, so nothing above can alert |
-
-The last one matters more than it looks. Every other rule fires on a value, and none of them fires when there is no value at all.
-
-The reconciler itself is not a manual step: `/metrics` runs it on every scrape, so the findings above are recomputed continuously. It also runs on every deploy, and `bun run acme admin:reconcile` runs it on demand.
-
 ## If something looks wrong
 
 ```bash
@@ -328,56 +297,10 @@ bun run acme index:replay           # re-index from the chain, safe to repeat
 docker compose logs -f worker
 ```
 
-Indexed state is derived. The chain is the source of truth, and `bun run acme index:replay` rebuilds from it at any time.
 
 ## Deploying
 
-Three Fly apps, and the split is not arbitrary.
-
-`deploy/fly.toml` runs `web` and `api` as process groups of one app, so they share a hostname. That is what lets the `SameSite=Lax` session cookie work: `fly.dev` is on the Public Suffix List, so two `fly.dev` apps are different sites and the browser would not send the cookie.
-
-`deploy/fly.worker.toml` runs the worker alone. Fly scopes secrets to an app rather than a process group, so keeping the worker in the first app would hand the api the issuer key. Both services warn at boot if that happens. The worker serves no traffic, so it loses nothing by being separate.
-
-`deploy/fly.postgres.toml` runs Postgres as an app we operate, with a volume and no public port.
-
-The workflow builds the image once with Buildx and deploys that same digest to both app configs, so web, api and worker are provably the same code. The Dockerfile's last stage carries bun and nginx together for exactly that reason; `docker compose` targets the smaller `server` and `web` stages instead.
-
-All three run in `iad`. Moving means changing `primary_region` and recreating the machines, since `flyctl deploy` never relocates an existing one. The database volume is pinned, so that one needs a dump and restore.
-
-Two things deploy, and they deploy differently.
-
-**The database is set up once, by hand:** `just deploy-db`. It holds the only state that cannot be rebuilt from the chain, so no code release touches it. A bad deploy can take the services down, never the ledger.
-
-**Everything else ships from CI.** Push to `master` and the workflow runs the gate, syncs secrets, builds one image, releases web, api and worker from it, migrates, and reconciles. `just deploy` triggers the same workflow without a push; `just deploy-watch` follows it.
-
-It refuses to release if a secret is missing. An absent secret does not stop the app booting, it stops it working, which is far harder to read from logs.
-
-Store these as repository secrets:
-
-| secret | goes to | where it comes from |
-|---|---|---|
-| `FLY_API_TOKEN` | the workflow | `flyctl tokens create org` |
-| `DATABASE_URL` | both apps | the Postgres app, at `acme-usd-db.internal:5432` |
-| `MEMO_SECRET` | both apps | `bun run acme admin:keys` |
-| `ACME_USD_ADDRESS` | both apps | `bun run acme token:create` |
-| `ACME_USD_FROM_BLOCK` | both apps | `bun run acme token:create` |
-| `ISSUER_PRIVATE_KEY` | **worker only** | `bun run acme admin:keys` |
-| `ADMIN_ADDRESSES` | web and api | wallets allowed on the admin page |
-| `ISSUER_ADDRESS` | web and api | `bun run acme token:bootstrap` |
-
-`ADMIN_PRIVATE_KEY` is deliberately not in that list. Nothing running reads it.
-
-Set `FLY_ORG` as a repository *variable* if your org is not `personal`. The token needs org scope rather than app scope, because it pushes one image and deploys it to two apps.
-
-GitHub is the source of truth and Fly holds a replica. The workflow writes them with `flyctl secrets import --stage`, which stores them without cutting a release, so the deploy that follows applies them in one restart instead of two.
-
-Values reach the step through `env` and `import` reads them from stdin, so no key is ever interpolated into a script or passed as an argv. [docs/DESIGN.md](docs/DESIGN.md) has the reasoning.
-
-This does mean GitHub holds the issuer key, the one key that can mint, so treat repository admin as treasury access. The deploy job runs in a GitHub environment, which is where a reviewer list would gate releases. None is configured, so any push to `master` cuts one. [docs/DESIGN.md](docs/DESIGN.md) has the reasoning.
-
-`APP_ORIGIN` is not a secret and lives in `deploy/fly.toml`. It is the value most worth getting right: it pins the SIWE domain and decides the cookie `Secure` flag, and the SDK ignores forwarded headers when it is set. Point it at a hostname you do not serve and sign-in fails with no obvious cause.
-
-Rotating `MEMO_SECRET` is not a routine action. It invalidates every memo already on chain, so any redemption in flight stops matching and has to be settled by hand.
+Three Fly apps, released from CI on a push to `master`. See **[docs/DEPLOY.md](docs/DEPLOY.md)** for the app split, the secrets it needs, and what production alerts on.
 
 ## License
 

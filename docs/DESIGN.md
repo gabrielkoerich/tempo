@@ -735,6 +735,14 @@ There is no exemption for admins. The admin pages are aggregates, nothing in the
 
 The tests are the part worth keeping. Every earlier authorization test asked what happens with no session, which is the easy half. These sign two ordinary accounts in for real and have one try to read the other across every endpoint, then assert what a response may not contain: no intent id, no memo, no payout token, no account last four, no sender address, no user id.
 
+### The wallet opens in a popup, because we ask for one
+
+**Chosen:** `Dialog.popup()` in `wagmi.config.ts`.
+
+Left alone the SDK mounts an iframe on a secure origin, and `wallet.tempo.xyz` answers that frame with `X-Frame-Options: DENY`. Sign-in was a dead button on the deployed site while working locally over plain HTTP, which is the worst shape for a bug: the thing that triggers it is the thing that makes production production.
+
+The passkey ceremony runs on `wallet.tempo.xyz` either way, so it is HTTPS whatever serves this app.
+
 ### The relay is not a public gateway
 
 **Chosen:** `/rpc` requires a session for everything except two quote methods, and rejects a request whose `Origin` is not ours.

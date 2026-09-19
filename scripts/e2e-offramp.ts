@@ -12,6 +12,8 @@ import { eq, sql } from 'drizzle-orm'
 import { Secp256k1 } from 'ox'
 import { formatUnits, parseUnits } from 'viem'
 import { Account, createClient } from 'viem/tempo'
+import { createOfframp } from '../apps/api/src/offramp.js'
+import { createOnramp } from '../apps/api/src/onramp.js'
 
 // These scripts drive the *live* deployment: they authorize real payments, mint
 // real supply with the issuer key, and leave rows in the ledger you deliver.
@@ -34,9 +36,6 @@ const token = requireToken(deployment)
 const issuer = requireIssuer(deployment)
 
 const read = createClient({ testnet: true, feeToken: PATH_USD })
-const { createOnramp } = await import('../apps/api/src/onramp.js')
-const { createOfframp } = await import('../apps/api/src/offramp.js')
-
 const wallet = Account.fromSecp256k1(Secp256k1.randomPrivateKey())
 const [user] = await db
   .insert(users)

@@ -2,7 +2,9 @@
 // hash, the calldata, the ABI signature, a docs link and a version string.
 // None of it is actionable by the person reading it, and all of it implies the
 // app has broken rather than that the network refused a transaction.
+
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { friendlyChainError } from '../src/lib/errors'
 
 const viemRevert = new Error(
@@ -56,7 +58,7 @@ describe('what a button says while it waits', () => {
   test('no label sends the user looking for a window that is already open', () => {
     // "Check Tempo Wallet…" pointed at a popup that had just opened over the
     // page. A button should say what it is doing.
-    const source = require('node:fs').readFileSync('apps/web/src/lib/useSignIn.ts', 'utf8')
+    const source = readFileSync('apps/web/src/lib/useSignIn.ts', 'utf8')
     expect(source).toContain('Connecting…')
     expect(source).not.toMatch(/label:[\s\S]{0,80}Check Tempo Wallet/)
   })

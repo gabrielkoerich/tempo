@@ -75,3 +75,15 @@ They are kept as a file anyway, so what production should watch for is reviewabl
 The last one matters more than it looks. Every other rule fires on a value, and none of them fires when there is no value at all.
 
 The reconciler itself is not a manual step: `/metrics` runs it on every scrape, so the findings above are recomputed continuously. It also runs on every deploy, and `bun run acme admin:reconcile` runs it on demand.
+
+## Improvements
+
+Known gaps, in the order I would fix them.
+
+**Back up the database.** One machine, one 1GB volume, no snapshots, no replica. Losing the volume loses the ledger: chain events replay from the chain, but users, intents and the reserve ledger do not. A scheduled `pg_dump` to object storage is an afternoon's work and closes most of the risk. Managed Postgres closes the rest, with point-in-time recovery and failover, and it was rejected only because the brief requires every dependency containerized. For a real issuer that requirement is the thing to question, not the database.
+
+**Deploy the alert rules.** They are written and not running, so nothing pages. See Monitoring above.
+
+**Fee pool depletion.** Nothing watches the pools. If the AcmeUSD side empties, transfers stop being priceable and fail, which looks like an outage with no error to explain it.
+
+**A second worker.** Needs an advisory lock around the indexer sweep first, for the reason in DESIGN.md.

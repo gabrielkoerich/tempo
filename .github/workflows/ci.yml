@@ -7,7 +7,10 @@ name: CI
 # disagree. Deploying is a job here, gated on the branch, which also means the
 # gate and the release can never drift apart.
 on:
+  # Only master. A branch with an open pull request is covered by
+  # `pull_request`, and an unfiltered `push` would run the whole gate twice
   push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 

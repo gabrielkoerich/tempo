@@ -20,7 +20,7 @@ Two things deploy, and they deploy differently.
 
 **The database is set up once, by hand:** `just deploy-db`. It holds the only state that cannot be rebuilt from the chain, so no code release touches it. A bad deploy can take the services down, never the ledger.
 
-**Everything else ships from CI.** Every commit on `master` is deployable, because merging is what deploys. A ruleset enforces that: changes arrive by pull request, `check` and `docker` must pass, and the branch cannot be force-pushed or deleted. Approvals are available but not required, which on a single-maintainer repository would only deadlock the one person who can merge.
+**Everything else ships from CI.** Merging to `master` deploys, so `check` and `docker` are required to merge and a red build cannot reach production. Approvals are not, since one maintainer approving their own work proves nothing.
 
 On merge the workflow runs the gate, syncs secrets, builds one image, releases web, api and worker from it, migrates, and reconciles. `just deploy` triggers the same workflow without a push; `just deploy-watch` follows it.
 

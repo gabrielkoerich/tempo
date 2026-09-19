@@ -373,7 +373,7 @@ GitHub is the source of truth and Fly holds a replica. The workflow writes them 
 
 Values reach the step through `env` and `import` reads them from stdin, so no key is ever interpolated into a script or passed as an argv. [docs/DESIGN.md](docs/DESIGN.md) has the reasoning.
 
-This does mean GitHub holds the issuer key, the one key that can mint, so treat repository admin as treasury access. The `production` environment on the deploy job is what contains it: its reviewer list decides who can cut a release. [docs/DESIGN.md](docs/DESIGN.md) has the reasoning.
+This does mean GitHub holds the issuer key, the one key that can mint, so treat repository admin as treasury access. The deploy job runs in a GitHub environment, which is where a reviewer list would gate releases. None is configured, so any push to `master` cuts one. [docs/DESIGN.md](docs/DESIGN.md) has the reasoning.
 
 `APP_ORIGIN` is not a secret and lives in `deploy/fly.toml`. It is the value most worth getting right: it pins the SIWE domain and decides the cookie `Secure` flag, and the SDK ignores forwarded headers when it is set. Point it at a hostname you do not serve and sign-in fails with no obvious cause.
 

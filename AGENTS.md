@@ -12,6 +12,18 @@ A database transaction and a chain transaction cannot commit together, so every 
 
 The api holds no key and must keep holding none. It warns at boot if one arrives. Only the worker gets `ISSUER_PRIVATE_KEY`. `ADMIN_PRIVATE_KEY` reaches no server at all.
 
+## The worker
+
+Postgres is the queue. `claimNext` takes a row with `FOR UPDATE ... SKIP LOCKED`, so two workers cannot take the same one.
+
+`LISTEN/NOTIFY` is a doorbell, not the queue. A notification is not durable, not acknowledged, never redelivered, and dies with its connection. The 3 second poll behind it is load-bearing: delete the `pg.listen` and the app feels slow, delete the poll and a restart loses an intent sitting in `payment_authorized` with the money already taken.
+
+NOTIFY fires on commit, so the worker is never woken for a rolled-back intent, and identical notifications in one transaction collapse.
+
+`publishChange` is the same mechanism pointed at the browser: the worker notifies, the api fans out over SSE, the client refetches. The signal names what changed and never carries the data, so nothing on the wire needs authorizing and a lost one costs latency, not correctness.
+
+One worker only. `SKIP LOCKED` makes a second safe for the queue, but `catchUp` and `audit` have no cross-process guard.
+
 ## Commands
 
 ```bash

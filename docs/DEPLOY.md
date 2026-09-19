@@ -45,9 +45,9 @@ Set `FLY_ORG` as a repository *variable* if your org is not `personal`. The toke
 
 GitHub is the source of truth and Fly holds a replica. The workflow writes them with `flyctl secrets import --stage`, which stores them without cutting a release, so the deploy that follows applies them in one restart instead of two.
 
-Values reach the step through `env` and `import` reads them from stdin, so no key is ever interpolated into a script or passed as an argv. [docs/DESIGN.md](docs/DESIGN.md) has the reasoning.
+Values reach the step through `env` and `import` reads them from stdin, so no key is ever interpolated into a script or passed as an argv. [docs/DESIGN.md](DESIGN.md) has the reasoning.
 
-This does mean GitHub holds the issuer key, the one key that can mint, so treat repository admin as treasury access. The deploy job runs in a GitHub environment, which is where a reviewer list would gate releases. None is configured, so any merge to `master` cuts one. [docs/DESIGN.md](docs/DESIGN.md) has the reasoning.
+This does mean GitHub holds the issuer key, the one key that can mint, so treat repository admin as treasury access. The deploy job runs in a GitHub environment, which is where a reviewer list would gate releases. None is configured, so any merge to `master` cuts one. [docs/DESIGN.md](DESIGN.md) has the reasoning.
 
 `APP_ORIGIN` is not a secret and lives in `deploy/fly.toml`. It is the value most worth getting right: it pins the SIWE domain and decides the cookie `Secure` flag, and the SDK ignores forwarded headers when it is set. Point it at a hostname you do not serve and sign-in fails with no obvious cause.
 
@@ -59,7 +59,7 @@ Services log one JSON object per line to stdout. Fly captures that with no agent
 
 Fly has no alerting of its own, so anything worth waking someone for is a metric, not a log line. The api exposes `/metrics` in Prometheus format and `deploy/fly.toml` tells Fly's managed Prometheus to scrape it over the private network. It is not publicly reachable: it sits outside `/api`, the only prefix nginx forwards, and nginx refuses `/api/metrics` on top of that.
 
-**No alert is currently firing.** The rules in [`deploy/grafana/alerting.yaml`](deploy/grafana/alerting.yaml) are written down, not deployed. Fly's Grafana is the open-source build against a query-only Prometheus, so it cannot be provisioned from a file: rules created there live in its database and nowhere else, and someone has to import this one through its alert rules page. A self-hosted Grafana mounts the same file at `/etc/grafana/provisioning/alerting` and applies it on start.
+**No alert is currently firing.** The rules in [`deploy/grafana/alerting.yaml`](../deploy/grafana/alerting.yaml) are written down, not deployed. Fly's Grafana is the open-source build against a query-only Prometheus, so it cannot be provisioned from a file: rules created there live in its database and nowhere else, and someone has to import this one through its alert rules page. A self-hosted Grafana mounts the same file at `/etc/grafana/provisioning/alerting` and applies it on start.
 
 They are kept as a file anyway, so what production should watch for is reviewable and diffable rather than living in one person's browser.
 

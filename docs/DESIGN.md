@@ -858,7 +858,7 @@ The alternative was setting them once with `flyctl secrets set` and treating Fly
 
 It was rejected for a reason that only shows up later: nothing then records what the deployment is supposed to have. A secret set by hand eighteen months ago is invisible, and the first time anyone notices it is missing is when the worker cannot mint. The workflow now fails before releasing if any required secret is absent, which is only possible because it knows the full list.
 
-GitHub holds `ISSUER_PRIVATE_KEY`, the one key that can create supply. Repository admin is therefore equivalent to treasury access. A release is the only path from a stored secret to a running process that can sign, and the deploy job's environment is where a reviewer list would gate that. None is set today, so any merge to `master` releases.
+GitHub holds `ISSUER_PRIVATE_KEY`, the one key that can create supply. Repository admin is therefore equivalent to treasury access. A release is the only path from a stored secret to a running process that can sign, and the deploy job's environment is where a reviewer list would gate that. None is set today: a pull request and two green checks are required, an approval is not, so any merge to `master` releases.
 
 Three details in the implementation matter more than they look.
 

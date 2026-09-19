@@ -27,6 +27,7 @@ Reasoning and measurements live in `docs/DESIGN.md`. This file tracks the build.
 | Controls | pause/unpause only. No supply cap, no freeze/seize |
 | Default fee token | `setUserToken` batched into the user's first send |
 | Hosting | Fly. Three apps, one origin, Postgres a container we own |
+| Releases | `master` is protected. PR + green `check` and `docker`, then merge deploys |
 
 **Hard invariant: no unbacked coins.** Supply is created only by a settled
 onramp and burned only by a settled redemption.

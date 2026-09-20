@@ -22,18 +22,22 @@ export function eventRoutes(pg: Sql, viewer: Viewer): Hono {
   // One subscriber per process, fanned out to the streams it holds. Postgres
   // reaches every machine; this reaches every tab on this one.
   const listeners = new Map<string, Set<(change: Change) => void>>()
-  let listening: Promise<unknown> | null = null
+  let listening = false
 
   function subscribe(address: string, onChange: (change: Change) => void): () => void {
-    listening ??= pg.listen(CHANGES, (payload) => {
-      const change = parseChange(payload)
-      if (!change) {
-        return
-      }
-      for (const send of listeners.get(change.address) ?? []) {
-        send(change)
-      }
-    })
+    // Once per process. Nothing awaits the listen, so a boolean is the guard
+    if (!listening) {
+      listening = true
+      pg.listen(CHANGES, (payload) => {
+        const change = parseChange(payload)
+        if (!change) {
+          return
+        }
+        for (const send of listeners.get(change.address) ?? []) {
+          send(change)
+        }
+      })
+    }
 
     const forAddress = listeners.get(address) ?? new Set()
     forAddress.add(onChange)

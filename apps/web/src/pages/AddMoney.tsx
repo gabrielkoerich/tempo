@@ -111,21 +111,17 @@ export function AddMoney({ onClose }: { onClose: () => void }): React.ReactEleme
           <Field
             id="card-number"
             label="Card number"
-            hint={
-              <>
-                {testCards.map((number) => (
-                  <button
-                    key={number}
-                    className="plain"
-                    type="button"
-                    style={{ marginRight: '1rem' }}
-                    onClick={() => setCard({ ...card, number })}
-                  >
-                    {describeCard(number)}
-                  </button>
-                ))}
-              </>
-            }
+            hint={testCards.map((number) => (
+              <button
+                key={number}
+                className="plain"
+                type="button"
+                style={{ marginRight: '1rem' }}
+                onClick={() => setCard({ ...card, number })}
+              >
+                {describeCard(number)}
+              </button>
+            ))}
           >
             <TextInput
               id="card-number"
@@ -263,6 +259,7 @@ function Step({
       <span className="entry-what">{label}</span>
       <span
         className="entry-amount"
+        role="status"
         aria-label={state}
         style={{
           color:

@@ -63,6 +63,6 @@ export function useEnsureConnected(): (expected?: string) => Promise<void> {
         )
       }
     },
-    [account.isConnected, connect, connectors],
+    [account.isConnected, connect, connectors, account.address],
   )
 }

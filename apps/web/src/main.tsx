@@ -7,7 +7,12 @@ import { App } from './App'
 import { config, queryClient } from './lib/wagmi.config'
 import './styles.css'
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root')
+if (!root) {
+  throw new Error('no #root element to mount into')
+}
+
+createRoot(root).render(
   <StrictMode>
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>

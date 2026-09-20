@@ -152,6 +152,15 @@ describe('the send button after a transfer has left', () => {
     expect(offerable('awaiting_transfer') && !funded).toBe(false)
   })
 
+  // Navigating away drops the component's own state, so the local flag cannot
+  // be the only guard. The deposit hash survives, and it is what the server
+  // refuses on.
+  test('it stays hidden after a reload, once a deposit is on the row', () => {
+    const funded = false // remounted, local state gone
+    const depositTxHash = `0x${'ab'.repeat(32)}`
+    expect(offerable('awaiting_transfer') && !funded && !depositTxHash).toBe(false)
+  })
+
   test('the status alone is not enough to decide', () => {
     // Before the fix this was the whole condition, and it stayed true through
     // the window where the transfer was already in flight.

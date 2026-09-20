@@ -3,6 +3,7 @@ import { assertOnrampTransition } from '@acme/shared/intents'
 import { centsToTokenAmount, cents as toCents } from '@acme/shared/money'
 import { describeFailure, type Instrument, type RailId, railFor } from '@acme/shared/payments'
 import { and, desc, eq, isNull } from 'drizzle-orm'
+import { recentOnramp } from './duplicates.js'
 
 // Guards against fat-fingered amounts in a demo; a real rail would tier this
 const MIN_CENTS = 100
@@ -52,14 +53,25 @@ export async function createOnramp(
     return { ok: false, status: 400, error: 'Maximum is $10,000.00' }
   }
 
-  // Idempotency. A retried request, a dropped connection or a double click,
-  // returns the original intent rather than charging and minting twice.
+  // Idempotency for a retried request: the same id returns the original intent
+  // rather than charging and minting twice.
   const existing = await db.query.onramps.findFirst({ where: eq(onramps.id, input.id) })
   if (existing) {
     if (existing.userId !== input.userId) {
       return { ok: false, status: 403, error: 'not your onramp' }
     }
     return { ok: true, onramp: existing, replayed: true }
+  }
+
+  // A double click is not a retry. The page mints a fresh id per click, so the
+  // check above sees two different intents for the same money and lets both
+  // through. One of them is a charge nobody meant to make.
+  const duplicate = await recentOnramp(db, {
+    userId: input.userId,
+    usdCents: input.amountCents,
+  })
+  if (duplicate) {
+    return { ok: false, status: duplicate.status, error: duplicate.error }
   }
 
   const rail = railFor(input.method)

@@ -59,9 +59,7 @@ export function SignIn({ signin }: { signin: SignInState }): React.ReactElement 
 
       <p className="hint centred">{copy.signIn.passkey}</p>
 
-      <p className="notice" style={{ marginTop: '2rem', maxWidth: '52ch' }}>
-        {copy.signIn.testnet}
-      </p>
+      <p className="hint centred testnet">{copy.signIn.testnet}</p>
     </>
   )
 }

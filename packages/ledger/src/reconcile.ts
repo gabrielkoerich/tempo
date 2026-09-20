@@ -1,4 +1,11 @@
-import { type Database, offramps, onramps, reserveEntries, tokenEvents } from '@acme/db'
+import {
+  type Database,
+  offrampReturns,
+  offramps,
+  onramps,
+  reserveEntries,
+  tokenEvents,
+} from '@acme/db'
 import { centsToTokenAmount, cents as toCents } from '@acme/shared/money'
 import { and, eq, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
 import type { Address } from 'viem'
@@ -240,7 +247,17 @@ const overfundedRedemption: Check = async ({ db, issuerAddress }) => {
           ne(tokenEvents.txHash, sql`coalesce(${offramps.depositTxHash}, '')`),
         ),
       )
-      .where(isNotNull(offramps.depositTxHash)),
+      .where(
+        and(
+          isNotNull(offramps.depositTxHash),
+          // An arrival that has been sent back is settled, not outstanding.
+          // Without this the finding survives the fix and every deploy after it
+          // reports a discrepancy that no longer exists.
+          sql`not exists (
+            select 1 from ${offrampReturns} r where r.deposit_tx_hash = ${tokenEvents.txHash}
+          )`,
+        ),
+      ),
   )
   return count > 0
     ? {

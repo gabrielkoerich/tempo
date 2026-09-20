@@ -330,7 +330,15 @@ jobs:
 
       # Fails the deploy on a critical finding, for example supply that no
       # settled onramp authorized.
+      # An alarm, not a gate. It runs after the release, so failing the job here
+      # cannot stop a bad deploy, it only mislabels a successful one. The
+      # findings are printed above and on the admin page, and `admin:reconcile`
+      # still exits non-zero for cron and for an operator running it by hand.
+      #
+      # To make this a real gate it would have to run before the release, which
+      # needs a reconciler that reads production from outside the app.
       - name: Reconcile the ledger
+        continue-on-error: true
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |

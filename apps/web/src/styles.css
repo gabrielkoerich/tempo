@@ -494,7 +494,9 @@ h1.title {
    reading as a thing you act on. */
 .card {
   margin: 2.5rem auto 0;
-  max-width: 26rem;
+  /* Wide enough for the fee row to sit on one line. At 26rem the label
+     "Network fee, paid to Tempo" wrapped against its own value. */
+  max-width: 29rem;
   padding: 1.75rem;
   border: 1px solid var(--rule);
   border-radius: var(--radius);
@@ -541,6 +543,13 @@ h1.title {
   text-align: center;
   font-size: var(--text-xs);
   line-height: 1.6;
+}
+
+/* Wider than the note above it, because it is three sentences rather than one,
+   and a 26rem column would break it into six short lines. */
+.hint.centred.testnet {
+  max-width: 44rem;
+  margin-top: 2rem;
 }
 
 /* ---------------------------------------------------------------- panels --- */
@@ -630,6 +639,10 @@ h1.title {
 }
 
 .meta dd {
+  /* The value is a phrase, not a number: "0.021339 Paid by ACME" broke after
+     "by" and the label wrapped to match. Keeping it whole leaves the label the
+     width it needs. */
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 

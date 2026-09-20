@@ -335,10 +335,6 @@ matters most since it is the access gate.
 accounts, tempo.ts, webauthx, wata, mppx. We are the only thing on 1.7.5, so the
 bump bought a second major of a signing library for no benefit.
 
-**Four tests fail together and pass alone.** `SESSION_IDLE_MS=4000` expires a
-session created earlier in the run. Shared server state, not a runner problem,
-so `--isolate` does not fix it.
-
 ## Verification to repeat before delivery
 
 - `docker compose up` from a clean clone, then the operator sequence

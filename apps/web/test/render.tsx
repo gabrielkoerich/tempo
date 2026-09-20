@@ -3,10 +3,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import type React from 'react'
 
-// Registered here rather than as a global preload, but the globals it sets are
-// process-wide and bun runs every test file in one process. So the api tests,
-// which fetch a real server, inherit happy-dom's fetch and its same-origin
-// policy. Turning that off is what keeps them from failing on file order.
+// `GlobalRegistrator.register()` sets process-wide globals, so `bun test`
+// runs with `--isolate` to give each file its own. Without it this leaked two
+// ways: happy-dom's fetch enforced a same-origin policy on the api tests, and
+// its `Request` dropped the `Cookie` header as a forbidden name, so the session
+// tests read no token and never expired anything. Both depended on file order.
 if (typeof document === 'undefined') {
   GlobalRegistrator.register({
     settings: { fetch: { disableSameOriginPolicy: true } },

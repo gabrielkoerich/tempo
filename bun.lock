@@ -10,7 +10,7 @@
         "drizzle-orm": "^0.45.2",
         "ox": "^0.14.44",
         "postgres": "^3.4.9",
-        "viem": "^2.56.3",
+        "viem": "^2.56.6",
       },
       "devDependencies": {
         "@biomejs/biome": "^2.5.13",
@@ -29,7 +29,7 @@
         "accounts": "^0.18.4",
         "hono": "^4.13.7",
         "tempo.ts": "^0.14.2",
-        "viem": "^2.56.3",
+        "viem": "^2.56.6",
       },
     },
     "apps/cli": {
@@ -43,7 +43,7 @@
         "@acme/shared": "workspace:*",
         "commander": "^15.0.0",
         "ox": "^0.14.44",
-        "viem": "^2.56.3",
+        "viem": "^2.56.6",
       },
     },
     "apps/web": {
@@ -55,7 +55,7 @@
         "accounts": "^0.18.4",
         "react": "^19.3.0",
         "react-dom": "^19.3.0",
-        "viem": "^2.56.3",
+        "viem": "^2.56.6",
         "wagmi": "^3.7.7",
       },
       "devDependencies": {
@@ -74,7 +74,7 @@
       "dependencies": {
         "@acme/db": "workspace:*",
         "@acme/shared": "workspace:*",
-        "viem": "^2.56.3",
+        "viem": "^2.56.6",
       },
     },
     "packages/db": {
@@ -90,7 +90,7 @@
         "@acme/db": "workspace:*",
         "@acme/shared": "workspace:*",
         "drizzle-orm": "^0.45.2",
-        "viem": "^2.56.3",
+        "viem": "^2.56.6",
       },
     },
     "packages/shared": {
@@ -98,7 +98,7 @@
       "dependencies": {
         "@noble/ciphers": "2.4.0",
         "@noble/hashes": "^1.8.0",
-        "viem": "^2.56.3",
+        "viem": "^2.56.6",
       },
     },
   },
@@ -425,7 +425,7 @@
 
     "use-sync-external-store": ["use-sync-external-store@1.4.0", "", { "peerDependencies": { "react": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0" } }, "sha512-9WXSPC5fMv61vaupRkCKCxsPxBocVnwakBEkMIHHpkTTg6icbJtg6jzgtLDm4bl3cSHAca52rYWih0k4K3PfHw=="],
 
-    "viem": ["viem@2.56.3", "", { "dependencies": { "@noble/curves": "1.9.1", "@noble/hashes": "1.8.0", "@scure/bip32": "1.7.0", "@scure/bip39": "1.6.0", "abitype": "1.2.3", "isows": "1.0.7", "ox": "0.14.44", "ws": "8.21.0" }, "peerDependencies": { "typescript": ">=5.0.4" }, "optionalPeers": ["typescript"] }, "sha512-vUObq3GO7D3lz9gPNEE/xd5jIUnMbeVDWewh252o54pDEDlW4pDe6FEd/qTGL5RyK52cGHMM7kQ3wjxhilEvkQ=="],
+    "viem": ["viem@2.56.6", "", { "dependencies": { "@noble/curves": "1.9.1", "@noble/hashes": "1.8.0", "@scure/bip32": "1.7.0", "@scure/bip39": "1.6.0", "abitype": "1.2.3", "isows": "1.0.7", "ox": "0.14.44", "ws": "8.21.0" }, "peerDependencies": { "typescript": ">=5.0.4" }, "optionalPeers": ["typescript"] }, "sha512-wa7bJ8CiYE4iYUFUNWn5RrjV2qhrkye0wKeqp4vDW6WsJZ0lGDvoPB6Hb1p7Q+DGR+8uK+QLAE8eC+iQTkONHg=="],
 
     "vite": ["vite@8.2.2", "", { "dependencies": { "lightningcss": "^1.33.0", "picomatch": "^4.0.5", "postcss": "^8.5.26", "rolldown": "~1.2.4", "tinyglobby": "^0.2.17" }, "optionalDependencies": { "fsevents": "~2.3.3" }, "peerDependencies": { "@types/node": "^20.19.0 || >=22.12.0", "@vitejs/devtools": "^0.4.0 || ^0.5.0", "esbuild": "^0.27.0 || ^0.28.0", "jiti": ">=1.21.0", "less": "^4.0.0", "sass": "^1.70.0", "sass-embedded": "^1.70.0", "stylus": ">=0.54.8", "sugarss": "^5.0.0", "terser": "^5.16.0", "tsx": "^4.8.1", "yaml": "^2.4.2" }, "optionalPeers": ["@types/node", "@vitejs/devtools", "esbuild", "jiti", "less", "sass", "sass-embedded", "stylus", "sugarss", "terser", "tsx", "yaml"], "bin": { "vite": "bin/vite.js" } }, "sha512-cFKLV/PRgAUlIRm5WjMjJ86jrftzpqcgH+Us+DS8mI3CDNiH30Whrz8uHL3+MOLPAgqbMBAqWdAHAphOAM+z/Q=="],
 

@@ -44,7 +44,7 @@ jobs:
         ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U acme -d acme_test"
-          --health-interval 5s
+          --health-interval 2s
           --health-timeout 5s
           --health-retries 20
 
@@ -98,13 +98,10 @@ jobs:
       # runs pure, against the disposable database, or against the api above.
       - run: bun run check
 
-      # A second run, for coverage only. `bun run check` is the gate and stays
-      # the thing that fails the build; this never does.
+      # `bun run check` already emitted lcov, so this only formats it
       - name: Coverage
         if: always()
         run: |
-          bun test --coverage --coverage-reporter=lcov --coverage-dir=coverage \
-            > /dev/null 2>&1 || true
           bun scripts/coverage-table.ts coverage/lcov.info > coverage-table.txt
           cat coverage-table.txt
 

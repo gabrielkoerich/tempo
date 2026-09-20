@@ -34,6 +34,18 @@ describe('memo codec', () => {
     expect(() => encodeMemo('', keys)).toThrow(/not a UUID/)
   })
 
+  // A fixed vector, not a round trip.
+  //
+  // Every other test here encodes and decodes with the same code, so a crypto
+  // dependency that changed its output would still pass while every memo
+  // already on chain stopped decoding. This pins the bytes.
+  test('the format is stable across dependency upgrades', () => {
+    const pinned = memoKeys('a-fixed-secret-for-the-test-vector')
+    expect(encodeMemo('3f2504e0-4f89-41d3-9a0c-0305e82c3301', pinned)).toBe(
+      '0x2dc23f00073e39707b9747e3cad71bf1cb4508abdd12cff63873a5dec8b1d2ef',
+    )
+  })
+
   test('rejects a secret too short to key two derivations', () => {
     expect(() => memoKeys('short')).toThrow(/at least 32/)
   })

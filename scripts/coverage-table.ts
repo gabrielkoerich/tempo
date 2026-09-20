@@ -1,7 +1,12 @@
 // Coverage over every source file, not only the ones a test happened to load.
 //
 // `bun test --coverage` reports a file only if some test imported it, so
-// anything with no tests at all is absent and the total reads high.
+// anything absent reads as zero and the total looks better than it is.
+//
+// "loaded" is what this can actually see, not "tested". The api is started as
+// a separate process for the HTTP suites, so files it serves are exercised
+// without ever being imported here: `onramp.ts` answers four requests in
+// `contract.test.ts` and still reports nothing.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
@@ -40,6 +45,18 @@ function sourceFiles(): string[] {
     .sort()
 }
 
+// Nothing to cover: a file of types, or a barrel of re-exports. Reporting 0%
+// for these reads as untested when there is no code to run.
+function hasRuntimeCode(path: string): boolean {
+  return readFileSync(path, 'utf8')
+    .split('\n')
+    .some(
+      (line) =>
+        /^\s*(export\s+)?(async\s+)?(function|class|let|var)\s/.test(line) ||
+        /^\s*(export\s+)?const\s+\w+\s*[:=]/.test(line),
+    )
+}
+
 const covered = parseLcov(readFileSync(lcovPath, 'utf8'))
 const rows: { path: string; funcs: string; lines: string; counts: Counts }[] = []
 const total: Counts = { lines: 0, hitLines: 0, funcs: 0, hitFuncs: 0 }
@@ -49,6 +66,15 @@ function pct(hit: number, found: number): string {
 }
 
 for (const path of sourceFiles()) {
+  if (!covered.has(path) && !hasRuntimeCode(path)) {
+    rows.push({
+      path,
+      funcs: '—',
+      lines: '—',
+      counts: { lines: 0, hitLines: 0, funcs: 0, hitFuncs: 0 },
+    })
+    continue
+  }
   const counts = covered.get(path) ?? { lines: 0, hitLines: 0, funcs: 0, hitFuncs: 0 }
   total.lines += counts.lines
   total.hitLines += counts.hitLines
@@ -64,12 +90,12 @@ for (const path of sourceFiles()) {
 
 const width = Math.max(...rows.map((row) => row.path.length), 10)
 const rule = `${'-'.repeat(width)}|--------|--------|-------`
-console.log(`${'File'.padEnd(width)}| % Func | % Line | tested`)
+console.log(`${'File'.padEnd(width)}| % Func | % Line | loaded`)
 console.log(rule)
 for (const row of rows) {
-  const tested = covered.has(row.path) ? 'yes' : 'NO'
+  const loaded = covered.has(row.path) ? 'yes' : row.funcs === '—' ? 'n/a' : 'no'
   console.log(
-    `${row.path.padEnd(width)}|${row.funcs.padStart(7)} |${row.lines.padStart(7)} | ${tested}`,
+    `${row.path.padEnd(width)}|${row.funcs.padStart(7)} |${row.lines.padStart(7)} | ${loaded}`,
   )
 }
 console.log(rule)
@@ -80,7 +106,8 @@ console.log(
 // An untested file has no instrumented lines, so it cannot pull the percentage
 // down. Counting its physical lines is rough but it stops the total flattering
 // a codebase half of which no test ever loads.
-const untested = rows.filter((row) => !covered.has(row.path))
+const untested = rows.filter((row) => !covered.has(row.path) && row.funcs !== '—')
+const typesOnly = rows.filter((row) => row.funcs === '—').length
 const untestedLines = untested.reduce(
   (sum, row) => sum + readFileSync(row.path, 'utf8').split('\n').length,
   0,
@@ -89,5 +116,10 @@ console.log(
   `${'All source'.padEnd(width)}|        |${pct(total.hitLines, total.lines + untestedLines).padStart(7)} |`,
 )
 console.log(
-  `\n${rows.length} source files. ${untested.length} are never loaded by a test, ~${untestedLines} lines.`,
+  `\n${rows.length} source files, ${typesOnly} with no runtime code.` +
+    ` ${untested.length} never loaded by this run, ~${untestedLines} lines.`,
+)
+console.log(
+  'Loaded means imported by a test in this process. A file served by the api,' +
+    '\nwhich the HTTP suites start separately, is exercised without being loaded.',
 )

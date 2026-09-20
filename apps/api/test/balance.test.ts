@@ -6,8 +6,9 @@
 // credit leg and a debit leg that have to both be applied.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { assertDisposableDatabase, createDatabase, tokenEvents, users } from '@acme/db'
+import { liabilities } from '@acme/sdk/liabilities'
 import { eq } from 'drizzle-orm'
-import { activityFor, balanceOf, liabilities } from '../src/queries.js'
+import { activityFor, balanceOf } from '../src/queries.js'
 
 const databaseUrl =
   process.env.TEST_DATABASE_URL ??

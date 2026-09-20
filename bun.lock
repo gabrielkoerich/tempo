@@ -24,6 +24,7 @@
       "name": "@acme/api",
       "dependencies": {
         "@acme/db": "workspace:*",
+        "@acme/sdk": "workspace:*",
         "@acme/shared": "workspace:*",
         "accounts": "^0.18.4",
         "hono": "^4.13.7",
@@ -38,6 +39,7 @@
       },
       "dependencies": {
         "@acme/db": "workspace:*",
+        "@acme/sdk": "workspace:*",
         "@acme/shared": "workspace:*",
         "commander": "^15.0.0",
         "ox": "^0.14.44",
@@ -82,6 +84,15 @@
         "postgres": "^3.4.9",
       },
     },
+    "packages/sdk": {
+      "name": "@acme/sdk",
+      "dependencies": {
+        "@acme/db": "workspace:*",
+        "@acme/shared": "workspace:*",
+        "drizzle-orm": "^0.45.2",
+        "viem": "^2.56.3",
+      },
+    },
     "packages/shared": {
       "name": "@acme/shared",
       "dependencies": {
@@ -97,6 +108,8 @@
     "@acme/cli": ["@acme/cli@workspace:apps/cli"],
 
     "@acme/db": ["@acme/db@workspace:packages/db"],
+
+    "@acme/sdk": ["@acme/sdk@workspace:packages/sdk"],
 
     "@acme/shared": ["@acme/shared@workspace:packages/shared"],
 

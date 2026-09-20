@@ -2,7 +2,7 @@ import { type Database, offramps, onramps, reserveEntries, tokenEvents } from '@
 import { centsToTokenAmount, cents as toCents } from '@acme/shared/money'
 import { and, eq, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
 import type { Address } from 'viem'
-import { liabilities } from './queries.js'
+import { liabilities } from './liabilities.js'
 
 // Every defect so far kept the system working and silent, so these checks do
 // not trust our own bookkeeping. They compare the chain against what we recorded.

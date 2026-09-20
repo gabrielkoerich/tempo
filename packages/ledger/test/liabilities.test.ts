@@ -8,9 +8,9 @@
 // them.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { assertDisposableDatabase, createDatabase, tokenEvents, users } from '@acme/db'
+import { liabilities } from '@acme/ledger/liabilities'
 import { FEE_MANAGER } from '@acme/shared/chain'
 import { eq, inArray } from 'drizzle-orm'
-import { liabilities } from '../src/queries.js'
 
 const databaseUrl =
   process.env.TEST_DATABASE_URL ??

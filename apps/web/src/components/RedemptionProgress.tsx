@@ -147,6 +147,7 @@ function Step({
       <span className="entry-what">{done ? did : doing}</span>
       <span
         className="entry-amount"
+        role="status"
         style={done ? { color: 'var(--credit)' } : undefined}
         aria-label={done ? 'done' : active ? 'in progress' : 'waiting'}
       >

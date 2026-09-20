@@ -1,7 +1,7 @@
 import { type Database, indexerCursor, offramps, onramps } from '@acme/db'
+import { reconcile } from '@acme/ledger/reconcile'
 import { and, count, eq, isNotNull, sql } from 'drizzle-orm'
 import type { Address } from 'viem'
-import { reconcile } from './reconcile.js'
 
 // Prometheus exposition for Fly's managed scraper.
 //

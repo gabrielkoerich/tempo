@@ -11,8 +11,8 @@ import {
   tokenEvents,
   users,
 } from '@acme/db'
+import { reconcile } from '@acme/ledger/reconcile'
 import { eq, inArray } from 'drizzle-orm'
-import { reconcile } from '../src/reconcile.js'
 
 const databaseUrl = process.env.TEST_DATABASE_URL ?? 'postgres://acme:acme@localhost:5432/acme_test'
 assertDisposableDatabase(databaseUrl)

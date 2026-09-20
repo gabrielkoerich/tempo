@@ -1,4 +1,6 @@
 import { type Database, offramps, onramps, users } from '@acme/db'
+import { liabilities } from '@acme/ledger/liabilities'
+import { reconcile } from '@acme/ledger/reconcile'
 import { CONFIRMATIONS, chain, explorerAddress, PATH_USD } from '@acme/shared/chain'
 import type { PaymentMethodsResponse } from '@acme/shared/contracts'
 import { createLogger } from '@acme/shared/log'
@@ -9,7 +11,7 @@ import { sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import type { Sql } from 'postgres'
-import { type Address as Address_ } from 'viem'
+import type { Address as Address_ } from 'viem'
 import type { ChainReader } from './chain.js'
 import { eventRoutes } from './events.js'
 import { postgresKv } from './kv.js'
@@ -19,12 +21,10 @@ import {
   activityFor,
   balanceOf,
   formatActivityCursor,
-  liabilities,
   parseActivityCursor,
   unattributedHolders,
   userByAddress,
 } from './queries.js'
-import { reconcile } from './reconcile.js'
 import { createRelay } from './relay.js'
 import { intentRoutes } from './routes/intents.js'
 import { createViewer } from './session.js'
@@ -246,7 +246,8 @@ export function createApp(deps: AppDeps): Hono {
 
     // A full page may or may not be the last. One extra request beats a count
     // query on every page
-    const nextCursor = rows.length === limit ? formatActivityCursor(rows[rows.length - 1]!) : null
+    const last = rows.at(-1)
+    const nextCursor = rows.length === limit && last ? formatActivityCursor(last) : null
     return c.json({ address: address.toLowerCase(), activity: rows, nextCursor })
   })
 

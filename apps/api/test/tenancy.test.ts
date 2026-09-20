@@ -14,6 +14,16 @@ import { eq, inArray } from 'drizzle-orm'
 
 const api = process.env.TEST_API_URL ?? 'http://localhost:8787'
 
+// Its own client ip, so a suite that exhausts a limit on purpose does not spend
+// another suite's budget. The limiter keys on x-forwarded-for, and shadowing
+// fetch here covers every call in the file.
+const CLIENT_IP = '10.9.0.4'
+const fetch = (input: string | URL | Request, init: RequestInit = {}) =>
+  globalThis.fetch(input, {
+    ...init,
+    headers: { ...(init.headers as Record<string, string>), 'x-forwarded-for': CLIENT_IP },
+  })
+
 const databaseUrl =
   process.env.TEST_DATABASE_URL ??
   process.env.DATABASE_URL ??

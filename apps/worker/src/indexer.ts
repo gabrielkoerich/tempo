@@ -14,12 +14,17 @@ const CURSOR_ID = 'acme_usd'
 // Largest block span to request in one getLogs call
 const BACKFILL_CHUNK = 2_000n
 
-const transferEvent = Abis.tip20.find(
-  (entry) => entry.type === 'event' && entry.name === 'Transfer',
-)!
-const transferWithMemoEvent = Abis.tip20.find(
-  (entry) => entry.type === 'event' && entry.name === 'TransferWithMemo',
-)!
+// Fail at boot if the SDK's ABI drops one, not on the first log we cannot decode
+function tip20Event(name: string) {
+  const event = Abis.tip20.find((entry) => entry.type === 'event' && entry.name === name)
+  if (!event) {
+    throw new Error(`tip20 ABI has no ${name} event`)
+  }
+  return event
+}
+
+const transferEvent = tip20Event('Transfer')
+const transferWithMemoEvent = tip20Event('TransferWithMemo')
 
 type RawLog = {
   address: Address

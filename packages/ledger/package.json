@@ -1,0 +1,16 @@
+{
+  "name": "@acme/ledger",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./reconcile": "./src/reconcile.ts",
+    "./liabilities": "./src/liabilities.ts"
+  },
+  "dependencies": {
+    "@acme/db": "workspace:*",
+    "@acme/shared": "workspace:*",
+    "drizzle-orm": "^0.45.2",
+    "viem": "^2.56.3"
+  }
+}

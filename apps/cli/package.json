@@ -2,9 +2,12 @@
   "name": "@acme/cli",
   "private": true,
   "type": "module",
-  "bin": { "acme": "./src/index.ts" },
+  "bin": {
+    "acme": "./src/index.ts"
+  },
   "dependencies": {
     "@acme/db": "workspace:*",
+    "@acme/ledger": "workspace:*",
     "@acme/shared": "workspace:*",
     "commander": "^15.0.0",
     "ox": "^0.14.44",

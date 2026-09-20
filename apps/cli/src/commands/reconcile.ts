@@ -1,7 +1,7 @@
+import { reconcile as runReconcile } from '@acme/ledger/reconcile'
 import { requireIssuer, requireToken } from '@acme/shared/deployment'
 import type { Command } from 'commander'
 import { formatUnits } from 'viem'
-import { reconcile as runReconcile } from '../../../api/src/reconcile.js'
 import { createContext } from '../context.js'
 
 export const reconcile = (program: Command): Command =>

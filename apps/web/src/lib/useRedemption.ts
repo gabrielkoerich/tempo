@@ -96,11 +96,17 @@ export function useRedemption({
         throw new Error('nothing to send')
       }
       await ensureConnected(address)
+      // The server decides whether this may be funded. It refuses once a
+      // deposit has arrived, which is the only stop there is: the wallet
+      // broadcasts its own transfers and the relay never sees them.
+      const allowed = await api.fundOfframp(offramp.id)
       await transfer.mutateAsync({
         token,
-        to: instructions.to,
-        amount: BigInt(offramp.amount),
-        memo: instructions.memo,
+        // From the server's answer, not from the polled read, so the transfer
+        // is built from what was just authorised
+        to: allowed.instructions.to,
+        amount: BigInt(allowed.offramp.amount),
+        memo: allowed.instructions.memo,
         feeToken: token,
       })
     },

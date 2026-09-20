@@ -61,6 +61,15 @@ export function App(): React.ReactElement {
     }
   }, [signedIn, go])
 
+  // `/admin` is not yours. The screen already refuses to render, but the URL
+  // stayed, so the address bar claimed a page that was not being shown and a
+  // reload landed back on it.
+  useEffect(() => {
+    if (route.screen === 'admin' && me.data && !me.data.isAdmin) {
+      go('wallet')
+    }
+  }, [route.screen, me.data, go])
+
   return (
     <div className="shell">
       <header className="masthead">

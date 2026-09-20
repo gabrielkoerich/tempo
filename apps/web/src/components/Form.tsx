@@ -109,6 +109,19 @@ export function acceptAmount(raw: string, decimals = 6): string {
   return `${whole}.${rest.join('').slice(0, decimals)}`
 }
 
+// Settle a typed amount to whole cents when the field loses focus.
+//
+// Not while typing: reformatting under the cursor makes "10.5" impossible to
+// reach. On blur the number is finished, and "100" reading as "100.00" beside a
+// quote that already says "100.00" is the point.
+export function settleAmount(raw: string): string {
+  if (raw === '' || !/\d/.test(raw)) {
+    return raw
+  }
+  const value = Number(raw)
+  return Number.isFinite(value) ? value.toFixed(2) : raw
+}
+
 export function acceptDigits(raw: string, max?: number): string {
   const digits = raw.replace(/\D/g, '')
   return max ? digits.slice(0, max) : digits
@@ -145,6 +158,10 @@ export function AmountInput({
         value={value}
         onChange={(event) => onChange(acceptAmount(event.target.value))}
         {...rest}
+        onBlur={(event) => {
+          onChange(settleAmount(event.target.value))
+          rest.onBlur?.(event)
+        }}
       />
       <span className="panel-unit">{unit}</span>
     </div>

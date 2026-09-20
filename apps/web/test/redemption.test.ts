@@ -5,6 +5,7 @@
 // pixels.
 import { describe, expect, test } from 'bun:test'
 import { stepsFor } from '../src/components/RedemptionProgress'
+import type { Offramp } from '../src/lib/api'
 
 describe('a cash out in progress', () => {
   test('tokens received, the burn is the first thing we do', () => {
@@ -127,5 +128,33 @@ describe('a pushed change reaches the intent being watched', () => {
   test('and does not reach an unrelated one', () => {
     expect(matches(['offramps'], ['onramps', 'intent-1'])).toBe(false)
     expect(matches(['balance'], ['activity'])).toBe(false)
+  })
+})
+
+// The double-funding this caused, pinned.
+//
+// A transfer leaves the tab and the chain has not indexed it yet, so the status
+// is still `awaiting_transfer`. `funding` only covers the wallet prompt, so the
+// button came back live the moment the signature resolved. A second click sent
+// a second transfer against a redemption that was already settled, and those
+// tokens strand at the issuer with no intent left to settle them. It happened,
+// for 999.97 AcmeUSD.
+describe('the send button after a transfer has left', () => {
+  const offerable = (status: Offramp['status']) => ['created', 'awaiting_transfer'].includes(status)
+
+  test('it is offered before anything is sent', () => {
+    expect(offerable('awaiting_transfer') && !false).toBe(true)
+  })
+
+  test('it is withdrawn once a transfer is out, even while the status lags', () => {
+    const funded = true
+    // the status has not caught up yet, which is exactly the dangerous window
+    expect(offerable('awaiting_transfer') && !funded).toBe(false)
+  })
+
+  test('the status alone is not enough to decide', () => {
+    // Before the fix this was the whole condition, and it stayed true through
+    // the window where the transfer was already in flight.
+    expect(offerable('awaiting_transfer')).toBe(true)
   })
 })

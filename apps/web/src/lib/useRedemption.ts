@@ -17,6 +17,10 @@ export type Redemption = {
   // destination stay valid until it expires, so there is nothing to re-quote
   fund: () => void
   funding: boolean
+  // A transfer left this tab, confirmed or not. The status stays
+  // `awaiting_transfer` until the chain is indexed, so without this the button
+  // comes back live and a second click funds the same redemption twice
+  funded: boolean
   fundError: Error | null
 }
 
@@ -117,6 +121,11 @@ export function useRedemption({
     missing: Boolean(watching) && intent.isError,
     fund: refund.mutate,
     funding: refund.isPending,
+    // A transfer left this tab. The chain has not confirmed it yet, so the
+    // status is still `awaiting_transfer` and the button would otherwise come
+    // back live: a second click funds the same redemption twice, and those
+    // tokens strand at the issuer with no intent to settle them.
+    funded: quote.isSuccess || refund.isSuccess,
     fundError: refund.error,
   }
 }

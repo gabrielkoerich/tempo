@@ -10,6 +10,11 @@ const STALLED: Offramp['status'][] = ['expired', 'burn_failed']
 // Waiting on the person, not on us. Closing the wallet leaves a redemption
 // here, and a spinner would claim work was happening when the next move is
 // theirs.
+//
+// `awaiting_transfer` means two things though: before they send, it is their
+// move; after, the transfer is on chain and we are waiting to see it. Only
+// `funded` can tell those apart, because the status does not change until the
+// indexer catches up.
 const YOURS: Offramp['status'][] = ['created', 'awaiting_transfer']
 
 export type Steps = {
@@ -21,12 +26,19 @@ export type Steps = {
   working: 0 | 1 | 2 | null
 }
 
-export function stepsFor(status: Offramp['status']): Steps {
+export function stepsFor(status: Offramp['status'], funded = false): Steps {
   const done = status === 'payout_sent'
   const sentTokens = status !== 'awaiting_transfer' && status !== 'expired'
   const burned = status === 'burned' || done
 
-  if (STALLED.includes(status) || YOURS.includes(status)) {
+  if (STALLED.includes(status)) {
+    return { sentTokens, burned, done, working: null }
+  }
+  // Sent, but not indexed yet. This is the slow part, and it looked idle
+  if (funded && status === 'awaiting_transfer') {
+    return { sentTokens, burned, done, working: 0 }
+  }
+  if (YOURS.includes(status)) {
     return { sentTokens, burned, done, working: null }
   }
   const working = !sentTokens ? 0 : !burned ? 1 : !done ? 2 : null
@@ -52,7 +64,10 @@ export function RedemptionProgress({
   funded?: boolean
   fundError?: Error | null
 }): React.ReactElement {
-  const { sentTokens, burned, done, working } = stepsFor(offramp.status)
+  const { sentTokens, burned, done, working } = stepsFor(
+    offramp.status,
+    funded || Boolean(offramp.depositTxHash),
+  )
   const yours = YOURS.includes(offramp.status)
 
   return (

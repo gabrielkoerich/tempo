@@ -167,3 +167,36 @@ describe('the send button after a transfer has left', () => {
     expect(offerable('awaiting_transfer')).toBe(true)
   })
 })
+
+// The slow part used to look idle.
+//
+// Between signing and the worker indexing the transfer, the status is still
+// `awaiting_transfer`, so every row sat on "waiting" while the chain was
+// actually working. Only `funded` separates "your move" from "we are watching".
+describe('the spinner while the chain catches up', () => {
+  test('nothing spins before you send: the next move is yours', () => {
+    expect(stepsFor('awaiting_transfer').working).toBeNull()
+  })
+
+  test('the first step spins once a transfer is out', () => {
+    expect(stepsFor('awaiting_transfer', true).working).toBe(0)
+  })
+
+  test('it moves on once the transfer is seen', () => {
+    expect(stepsFor('transfer_detected', true).working).toBe(1)
+  })
+
+  test('and again once the burn lands', () => {
+    expect(stepsFor('burned', true).working).toBe(2)
+  })
+
+  test('nothing spins when it is finished', () => {
+    expect(stepsFor('payout_sent', true).working).toBeNull()
+  })
+
+  // A stalled redemption is not work in progress, whatever was sent
+  test('nothing spins on a stalled one', () => {
+    expect(stepsFor('expired', true).working).toBeNull()
+    expect(stepsFor('burn_failed', true).working).toBeNull()
+  })
+})

@@ -2,8 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import {
   canTransitionOfframp,
   canTransitionOnramp,
-  isTerminalOfframp,
-  isTerminalOnramp,
   type OfframpStatus,
   type OnrampStatus,
   offrampTransitions,
@@ -19,7 +17,6 @@ describe('onramp: money before tokens', () => {
   })
 
   test('a failed payment never reaches a mint', () => {
-    expect(isTerminalOnramp('payment_failed')).toBe(true)
     for (const to of Object.keys(onrampTransitions) as OnrampStatus[]) {
       expect(canTransitionOnramp('payment_failed', to)).toBe(false)
     }
@@ -30,7 +27,6 @@ describe('onramp: money before tokens', () => {
   })
 
   test('minted is final: nothing may follow it', () => {
-    expect(isTerminalOnramp('minted')).toBe(true)
     for (const to of Object.keys(onrampTransitions) as OnrampStatus[]) {
       expect(canTransitionOnramp('minted', to)).toBe(false)
     }
@@ -53,7 +49,6 @@ describe('offramp: tokens burned before dollars leave', () => {
   })
 
   test('payout is final', () => {
-    expect(isTerminalOfframp('payout_sent')).toBe(true)
     for (const to of Object.keys(offrampTransitions) as OfframpStatus[]) {
       expect(canTransitionOfframp('payout_sent', to)).toBe(false)
     }

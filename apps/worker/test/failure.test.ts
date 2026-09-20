@@ -23,12 +23,7 @@ import { encodeMemo, memoKeys } from '@acme/shared/memo'
 const keys = memoKeys('test-secret-that-is-long-enough-to-pass')
 
 import { eq, sql } from 'drizzle-orm'
-import {
-  type Burner,
-  mismatchedSenders,
-  processOfframps,
-  resolveStaleBurns,
-} from '../src/burner.js'
+import { type Burner, processOfframps, resolveStaleBurns } from '../src/burner.js'
 import { expireUnpaidOnramps, type Minter, processOnramps, resolveStale } from '../src/minter.js'
 
 // A dedicated database, and that is not incidental.
@@ -457,16 +452,6 @@ describe('a redemption only settles for the wallet that asked', () => {
 
     const debits = await db.select().from(reserveEntries).where(eq(reserveEntries.offrampId, id))
     expect(debits).toHaveLength(0)
-  })
-
-  test('the mismatched transfer is surfaced, not silently dropped', async () => {
-    // The tokens really did arrive, so somebody has to decide what happens.
-    const id = await awaitingOfframp()
-    const stranger = `0x${'88'.repeat(20)}`
-    await transferTo(id, stranger, 5_000_000n)
-
-    const found = await mismatchedSenders(db, ISSUER)
-    expect(found.some((row) => row.intentId === id && row.from === stranger)).toBe(true)
   })
 })
 

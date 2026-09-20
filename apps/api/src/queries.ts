@@ -162,5 +162,3 @@ export async function userByAddress(
 ): Promise<typeof users.$inferSelect | undefined> {
   return db.query.users.findFirst({ where: eq(users.address, address.toLowerCase()) })
 }
-
-export { ZERO as ZERO_ADDRESS }

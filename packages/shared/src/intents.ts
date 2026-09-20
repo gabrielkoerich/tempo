@@ -81,13 +81,4 @@ export function assertOfframpTransition(from: OfframpStatus, to: OfframpStatus):
   }
 }
 
-// Terminal states never change again, so nothing may follow them
-export function isTerminalOnramp(status: OnrampStatus): boolean {
-  return ONRAMP[status].length === 0
-}
-
-export function isTerminalOfframp(status: OfframpStatus): boolean {
-  return OFFRAMP[status].length === 0
-}
-
 export { OFFRAMP as offrampTransitions, ONRAMP as onrampTransitions }

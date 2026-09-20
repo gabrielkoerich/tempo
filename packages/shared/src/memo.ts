@@ -21,7 +21,7 @@ const UUID_BYTES = 16
 const TAG_BYTES = 16
 const MEMO_BYTES = 32
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export type MemoKeys = { readonly cipher: Uint8Array; readonly mac: Uint8Array }
 

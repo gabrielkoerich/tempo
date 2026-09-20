@@ -5,7 +5,7 @@ import { createLogger } from '@acme/shared/log'
 import { encodeMemo, type MemoKeys } from '@acme/shared/memo'
 import { tokenAmountToCents } from '@acme/shared/money'
 import { payoutRail } from '@acme/shared/payments'
-import { and, eq, inArray, lt, ne, sql } from 'drizzle-orm'
+import { and, eq, inArray, lt, sql } from 'drizzle-orm'
 import type { Address } from 'viem'
 
 const log = createLogger('worker')
@@ -100,32 +100,6 @@ async function detectTransfers(db: Database, issuer: Address): Promise<number> {
     }
   }
   return count
-}
-
-// A transfer carrying a redemption memo from some other wallet. Nothing is
-// burned or paid out for it, and it is surfaced rather than ignored, because
-// the tokens really did arrive and somebody has to decide what happens to them.
-export async function mismatchedSenders(
-  db: Database,
-  issuer: Address,
-): Promise<{ intentId: string; from: string; txHash: string; amount: string }[]> {
-  return db
-    .select({
-      intentId: offramps.id,
-      from: tokenEvents.fromAddress,
-      txHash: tokenEvents.txHash,
-      amount: tokenEvents.amount,
-    })
-    .from(offramps)
-    .innerJoin(
-      tokenEvents,
-      and(
-        eq(tokenEvents.intentId, offramps.id),
-        eq(tokenEvents.kind, 'transfer'),
-        eq(tokenEvents.toAddress, issuer.toLowerCase()),
-        ne(tokenEvents.fromAddress, offramps.senderAddress),
-      ),
-    )
 }
 
 type ClaimedBurn = { id: string; amount: bigint; validBefore: Date }

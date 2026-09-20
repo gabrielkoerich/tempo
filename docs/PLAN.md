@@ -219,14 +219,11 @@ deployed app. Both found things reading the code had not.
 - [ ] Split `reconcile` (complexity 21) and `bootstrap` (33). Both are sequences
       of independent steps, so the lint rule is overridden for the CLI rather
       than refactoring the code that grants roles and seeds pools
-- [ ] Advisory lock around the indexer sweep, before a second worker exists.
-      `SKIP LOCKED` already makes the queue safe for two, but `catchUp` and
-      `audit` have no cross-process guard, and `ingest` deletes and reinserts a
-      block range when repairing. Correct today on one machine and by
-      idempotency rather than by design. A re-entrancy flag on the sweep would
-      also make the single-process case intentional
-
-**Admin**
+- [x] Advisory lock around the indexer sweep. `SKIP LOCKED` covers work claimed
+      row by row; the sweep claims nothing and rewrites a block range, so two
+      overlapping would delete and reinsert the same range. Session scoped on a
+      reserved connection, not transaction scoped: the pass spans chain RPC
+      calls and holding a transaction across those blocks vacuum
 - [x] Fees are labelled what they are. "Accumulated earnings" claimed a profit
       nothing had measured: users pay fees in AcmeUSD, and every cost behind
       them is pathUSD. What ACME spends now sits beside the sheet in its own

@@ -2,7 +2,13 @@
 // that drops silently is the one failure a subscription cannot report itself.
 // Holds the issuer key only, so it cannot grant roles or pause.
 
-import { collectExpiredKv, collectExpiredRateLimits, createDatabase, publishChange } from '@acme/db'
+import {
+  collectExpiredKv,
+  collectExpiredRateLimits,
+  createDatabase,
+  publishChange,
+  withSweepLock,
+} from '@acme/db'
 import { CONFIRMATIONS, PATH_USD } from '@acme/shared/chain'
 import { readDeployment } from '@acme/shared/deployment'
 import { createLogger } from '@acme/shared/log'
@@ -288,11 +294,15 @@ async function main(token: Address) {
   })
 
   // The socket cannot report its own silence, so sweep on an interval
+  // Both passes rewrite a block range, so only one may run at a time. The lock
+  // also covers a pass that outlives its own interval.
   const sweep = setInterval(() => {
     if (stopping) {
       return
     }
-    catchUp(token).catch((error) => log.error('safety sweep failed', { error: error }))
+    withSweepLock(pg, () => catchUp(token)).catch((error) =>
+      log.error('safety sweep failed', { error: error }),
+    )
   }, SAFETY_SWEEP_MS)
 
   const collector = setInterval(() => {
@@ -307,7 +317,9 @@ async function main(token: Address) {
     if (stopping) {
       return
     }
-    audit(token).catch((error) => log.error('audit failed', { error: error }))
+    withSweepLock(pg, () => audit(token)).catch((error) =>
+      log.error('audit failed', { error: error }),
+    )
   }, AUDIT_INTERVAL_MS)
 
   // Wake on NOTIFY so the user does not wait a poll interval for their money

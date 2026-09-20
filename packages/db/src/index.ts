@@ -4,6 +4,7 @@ import postgres, { type Sql } from 'postgres'
 import * as schema from './schema.js'
 
 export * from './changes.js'
+export * from './lock.js'
 export * from './schema.js'
 export { schema }
 

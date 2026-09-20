@@ -30,7 +30,10 @@ export function useSignIn(): SignInState {
   const authenticate = useMutation({
     mutationFn: async (input: { address: `0x${string}`; chainId: number }) => {
       await signIn(input.address, input.chainId, (message) =>
-        signMessage.signMessageAsync({ message, account: input.address }),
+        // A closed wallet window can leave the signature request unanswered
+        // rather than rejected, and a mutation that never settles leaves the
+        // button reading "Signing in…" with no error and no way back.
+        withTimeout(signMessage.signMessageAsync({ message, account: input.address })),
       )
     },
     onSuccess: () => queryClient.invalidateQueries(),
@@ -77,6 +80,20 @@ export function useSignIn(): SignInState {
     error,
     available: Boolean(wallet),
   }
+}
+
+// Long enough for someone to find the passkey prompt and use it, short enough
+// that a lost request does not strand the button.
+const SIGNATURE_TIMEOUT_MS = 90_000
+
+export function withTimeout<T>(promise: Promise<T>, ms: number = SIGNATURE_TIMEOUT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error('The wallet did not answer. Try signing in again.')),
+      ms,
+    )
+    promise.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
 }
 
 // Wallet errors are written for developers. Closing a dialog is not a failure

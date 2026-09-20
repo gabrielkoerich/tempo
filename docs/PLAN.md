@@ -298,6 +298,39 @@ deployed app. Both found things reading the code had not.
 - Scoped access keys at connect, so a send skips the passkey prompt. Needs the
   wagmi config built after `/config` resolves, since the scope names the token
 
+## Improvements worth making
+
+Not defects. Each is a structure that works and would be better shaped.
+
+**Split `apps/worker/src/index.ts`.** 361 lines, and the only file in the worker
+at 0% coverage while `burner`, `minter` and `indexer` sit at 83-99%. Those two
+facts are one fact: importing it starts intervals, opens a WebSocket and
+connects to the chain, so no test can reach it. Roughly 135 of those lines are
+domain logic (`runWork`, `catchUp`, `audit`, `announce`, `collect`) that closes
+over module-scope globals. Moving them to `passes.ts` taking `{ db, pg, clients,
+token }` explicitly leaves ~226 lines of composition and makes the rest
+testable. Write the tests first: this is the settlement loop, `tsc` catches a
+threading mistake but not a logic slip.
+
+**Rename `publishChange` to `notifyChange`.** The mechanism is Postgres
+`NOTIFY`, and "publish" is generic pub/sub vocabulary, so grepping the worker
+for `pg.notify` finds nothing. The wrapper itself earns its place: it holds the
+channel, the JSON encoding, and the decision that a failed notify is never
+fatal.
+
+**Cover the frontend.** 39 of 70 source files are never loaded by a test, ~4700
+lines: all of `apps/cli`, every page but `Wallet`, most `lib` hooks. `Form.tsx`
+and `RedemptionProgress.tsx` are at ~10% of lines. `relay.ts` is 55%, which
+matters most since it is the access gate.
+
+**Drop `ox` back to `^0.14.44`.** Every transitive consumer pins 0.14.x: viem,
+accounts, tempo.ts, webauthx, wata, mppx. We are the only thing on 1.7.5, so the
+bump bought a second major of a signing library for no benefit.
+
+**Four tests fail together and pass alone.** `SESSION_IDLE_MS=4000` expires a
+session created earlier in the run. Shared server state, not a runner problem,
+so `--isolate` does not fix it.
+
 ## Verification to repeat before delivery
 
 - `docker compose up` from a clean clone, then the operator sequence

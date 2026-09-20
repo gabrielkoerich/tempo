@@ -25,7 +25,7 @@ Reasoning and measurements live in `docs/DESIGN.md`. This file tracks the build.
 | Confirmation | Live WS subscription. Polling only backfills gaps |
 | Keys | admin and feePayer with the operator, issuer on the worker. The api holds none |
 | Controls | pause/unpause only. No supply cap, no freeze/seize |
-| Default fee token | `setUserToken` batched into the user's first send |
+| Default fee token | Explicit `feeToken` on every call. `setUserToken` planned, not built |
 | Hosting | Fly. Three apps, one origin, Postgres a container we own |
 | Releases | `master` is protected. PR + green `check` and `docker`, then merge deploys |
 
@@ -212,6 +212,11 @@ deployed app. Both found things reading the code had not.
 - [x] Rate limiter into Postgres, so every api machine shares one count. It was
       a per-process `Map`, exact on one machine and doubling when the standby
       autostarts, which load is what triggers
+- [ ] Return an overfunded redemption automatically. The owner is unambiguous
+      (`fromAddress = senderAddress`), so it needs a row per surplus arrival
+      keyed on its tx hash, a committed deadline and a retry cap: the same
+      machinery a redemption has. Misdirected stays manual, the owner is not
+      knowable
 - [ ] Admin audit log. Nothing records which admin read what
 - [ ] Worker runs the reconciler periodically; needs `reconcile` and
       `liabilities` lifted into a shared package first
@@ -219,14 +224,11 @@ deployed app. Both found things reading the code had not.
 - [ ] Split `reconcile` (complexity 21) and `bootstrap` (33). Both are sequences
       of independent steps, so the lint rule is overridden for the CLI rather
       than refactoring the code that grants roles and seeds pools
-- [ ] Advisory lock around the indexer sweep, before a second worker exists.
-      `SKIP LOCKED` already makes the queue safe for two, but `catchUp` and
-      `audit` have no cross-process guard, and `ingest` deletes and reinserts a
-      block range when repairing. Correct today on one machine and by
-      idempotency rather than by design. A re-entrancy flag on the sweep would
-      also make the single-process case intentional
-
-**Admin**
+- [x] Advisory lock around the indexer sweep. `SKIP LOCKED` covers work claimed
+      row by row; the sweep claims nothing and rewrites a block range, so two
+      overlapping would delete and reinsert the same range. Session scoped on a
+      reserved connection, not transaction scoped: the pass spans chain RPC
+      calls and holding a transaction across those blocks vacuum
 - [x] Fees are labelled what they are. "Accumulated earnings" claimed a profit
       nothing had measured: users pay fees in AcmeUSD, and every cost behind
       them is pathUSD. What ACME spends now sits beside the sheet in its own
@@ -295,6 +297,43 @@ deployed app. Both found things reading the code had not.
   the code
 - Scoped access keys at connect, so a send skips the passkey prompt. Needs the
   wagmi config built after `/config` resolves, since the scope names the token
+
+## Improvements worth making
+
+Not defects. Mostly the same goal: code that works but no test can reach, and
+the shape that keeps it out of reach.
+
+**Make the worker loop testable.** `apps/worker/src/index.ts` is the only file
+in the worker at 0% coverage, while `burner`, `minter` and `indexer` sit at
+83-99%. That is not a coincidence and not a line count: importing the file
+starts intervals, opens a WebSocket and connects to the chain, so a test cannot
+reach any of it. Roughly 135 of its 361 lines are domain logic (`runWork`,
+`catchUp`, `audit`, `announce`, `collect`) that closes over module-scope
+globals, which is what makes them unreachable.
+
+The goal is coverage of that logic, not a smaller file. Taking `{ db, pg,
+clients, token }` as arguments is what makes it callable from a test; moving it
+to `passes.ts` is only where it lands afterwards. Judge the change by whether
+those 135 lines end up covered, not by what `index.ts` weighs.
+
+Order matters: extract, then test, and keep the extraction a pure move. This is
+the settlement loop, and `tsc` catches a threading mistake but not a logic
+slip.
+
+**Rename `publishChange` to `notifyChange`.** The mechanism is Postgres
+`NOTIFY`, and "publish" is generic pub/sub vocabulary, so grepping the worker
+for `pg.notify` finds nothing. The wrapper itself earns its place: it holds the
+channel, the JSON encoding, and the decision that a failed notify is never
+fatal.
+
+**Cover the frontend.** 39 of 70 source files are never loaded by a test, ~4700
+lines: all of `apps/cli`, every page but `Wallet`, most `lib` hooks. `Form.tsx`
+and `RedemptionProgress.tsx` are at ~10% of lines. `relay.ts` is 55%, which
+matters most since it is the access gate.
+
+**Drop `ox` back to `^0.14.44`.** Every transitive consumer pins 0.14.x: viem,
+accounts, tempo.ts, webauthx, wata, mppx. We are the only thing on 1.7.5, so the
+bump bought a second major of a signing library for no benefit.
 
 ## Verification to repeat before delivery
 

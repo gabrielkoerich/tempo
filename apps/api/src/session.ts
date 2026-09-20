@@ -1,9 +1,12 @@
+import { createLogger } from '@acme/shared/log'
 import { type Address as Address_, isAddress } from 'viem'
 
 // Who is asking, and what they are allowed to ask about.
 //
 // Built once and handed to every route group, so the answer to "is this
 // allowed" has one implementation rather than one per route.
+const log = createLogger('api')
+
 export type Viewer = {
   currentAddress: (request: Request) => Promise<Address_ | null>
   readableAddress: (request: Request) => Promise<ReadableAddress>
@@ -60,8 +63,16 @@ export function createViewer({
     const last = await kv.get<number>(key)
 
     if (last !== undefined && now - last > idleMs) {
-      await kv.delete(key)
-      await kv.delete(`session:${token}`).catch(() => {})
+      // Session row first, marker second. A failure here leaves the marker in
+      // place so the next request lands in this branch and retries, instead of
+      // reading no marker, treating the session as fresh, and reviving it for
+      // the rest of its absolute life.
+      try {
+        await kv.delete(`session:${token}`)
+        await kv.delete(key)
+      } catch (error) {
+        log.error('failed to close an idle session', { error })
+      }
       return true
     }
 

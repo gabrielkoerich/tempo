@@ -12,7 +12,7 @@
     "dev:api": "bun --watch apps/api/src/index.ts",
     "dev:web": "bun --cwd apps/web run dev",
     "dev:worker": "bun --watch apps/worker/src/index.ts",
-    "test": "bun test --coverage --coverage-reporter=lcov --coverage-dir=coverage",
+    "test": "bun test --isolate --coverage --coverage-reporter=lcov --coverage-dir=coverage",
     "lint": "biome lint",
     "format": "biome format --write",
     "check": "biome check && tsc --noEmit && bun run test",

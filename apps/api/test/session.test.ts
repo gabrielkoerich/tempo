@@ -83,6 +83,39 @@ describe('an idle session closes itself', () => {
   })
 })
 
+// The bug this pins: the session row used to be deleted second, with the
+// failure swallowed. A failed delete left no `seen` marker, so the next request
+// read the session as fresh and revived it for the rest of its absolute life.
+describe('an idle session that will not delete', () => {
+  test('stays closed, and the next request tries again', async () => {
+    const store = fakeStore()
+    const token = 'stubborn'
+    store.rows.set(`session:${token}`, { address: ALICE })
+    store.rows.set(`seen:${token}`, Date.now() - 60_000)
+
+    let deletes = 0
+    store.delete = async (key: string) => {
+      deletes++
+      if (key.startsWith('session:')) {
+        throw new Error('database is down')
+      }
+      return store.rows.delete(key)
+    }
+
+    const { viewer } = viewerFor(ALICE, { idleMs: 1_000, store })
+    const cookie = `accounts_auth=${token}`
+
+    // refused, even though the delete failed
+    expect(await viewer.currentAddress(request('http://x/me', cookie))).toBeNull()
+    // and the marker survived, so this is not a one-shot refusal
+    expect(store.rows.has(`seen:${token}`)).toBe(true)
+
+    // the next request lands in the same branch rather than reviving it
+    expect(await viewer.currentAddress(request('http://x/me', cookie))).toBeNull()
+    expect(deletes).toBeGreaterThan(1)
+  })
+})
+
 describe('what an account may read', () => {
   test('nothing without a session', async () => {
     const { viewer } = viewerFor(undefined)

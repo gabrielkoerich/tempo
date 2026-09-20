@@ -1,3 +1,4 @@
+import { UUID_RE } from '@acme/shared/memo'
 import type { Instrument } from '@acme/shared/payments'
 import { Hono } from 'hono'
 import type { AppDeps } from '../app.js'
@@ -35,12 +36,6 @@ async function requireProfile(
   }
   return { id: user.id, address: user.address }
 }
-
-// Postgres compares a uuid column against a uuid, and rejects anything else
-// with an error rather than an empty result. An id from a path is whatever the
-// caller typed, so `/onramp/NaN` reached the driver and came back a 500.
-// Checked here, a bad id is simply not found.
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Anything a caller sends that is not a string or a number is dropped. The rail
 // validates its own instrument, this only has to get it there
@@ -102,7 +97,7 @@ export function intentRoutes(deps: AppDeps, viewer: Viewer): Hono {
       return c.json({ error: user.error }, user.status)
     }
     const id = c.req.param('id')
-    if (!UUID.test(id)) {
+    if (!UUID_RE.test(id)) {
       return c.json({ error: 'not found' }, 404)
     }
 
@@ -162,7 +157,7 @@ export function intentRoutes(deps: AppDeps, viewer: Viewer): Hono {
       return c.json({ error: user.error }, user.status)
     }
     const id = c.req.param('id')
-    if (!UUID.test(id)) {
+    if (!UUID_RE.test(id)) {
       return c.json({ error: 'not found' }, 404)
     }
 
@@ -191,7 +186,7 @@ export function intentRoutes(deps: AppDeps, viewer: Viewer): Hono {
       return c.json({ error: user.error }, user.status)
     }
     const id = c.req.param('id')
-    if (!UUID.test(id)) {
+    if (!UUID_RE.test(id)) {
       return c.json({ error: 'not found' }, 404)
     }
 

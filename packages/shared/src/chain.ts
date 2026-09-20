@@ -11,19 +11,10 @@ export const chain = tempoModerato
 export const PATH_USD: Address = '0x20c0000000000000000000000000000000000000'
 export const ALPHA_USD: Address = '0x20c0000000000000000000000000000000000001'
 
-export const TIP20_FACTORY: Address = '0x20fc000000000000000000000000000000000000'
 // The mint and burn counterparty, and never a holder
 export const ZERO: Address = '0x0000000000000000000000000000000000000000'
 
 export const FEE_MANAGER: Address = '0xfeec000000000000000000000000000000000000'
-
-// Tempo derives TIP-20 addresses under a fixed 12-byte prefix. Anything
-// outside it is not a TIP-20 and cannot be used as a fee token.
-const TIP20_PREFIX = '0x20c000000000000000000000'
-
-export function isTip20Address(address: Address): boolean {
-  return address.toLowerCase().startsWith(TIP20_PREFIX)
-}
 
 export function explorerAddress(address: string): string {
   return `${chain.blockExplorers.default.url}/address/${address}`

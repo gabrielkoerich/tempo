@@ -1,5 +1,6 @@
 import { type Database, onramps, reserveEntries, users } from '@acme/db'
 import { assertOnrampTransition } from '@acme/shared/intents'
+import { UUID_RE } from '@acme/shared/memo'
 import { centsToTokenAmount, cents as toCents } from '@acme/shared/money'
 import { describeFailure, type Instrument, type RailId, railFor } from '@acme/shared/payments'
 import { and, desc, eq, isNull } from 'drizzle-orm'
@@ -22,8 +23,6 @@ export type CreateOnrampInput = {
 export type CreateOnrampResult =
   | { ok: true; onramp: typeof onramps.$inferSelect; replayed: boolean }
   | { ok: false; status: number; error: string }
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Start an onramp.
 //
@@ -133,7 +132,7 @@ export async function createOnramp(
 
   if (!payment.ok) {
     assertOnrampTransition('created', 'payment_failed')
-    const [failed] = await db
+    await db
       .update(onramps)
       .set({
         status: 'payment_failed',
@@ -141,7 +140,6 @@ export async function createOnramp(
         updatedAt: new Date(),
       })
       .where(and(eq(onramps.id, input.id), eq(onramps.status, 'created')))
-      .returning()
     return {
       ok: false,
       // 422, not 402.
@@ -155,7 +153,6 @@ export async function createOnramp(
       // The request was well formed and the rail refused it, which is 422.
       status: 422,
       error: describeFailure(payment.reason),
-      ...(failed ? {} : {}),
     }
   }
 

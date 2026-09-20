@@ -3,11 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
     "./chain": "./src/chain.ts",
     "./money": "./src/money.ts",
     "./memo": "./src/memo.ts",
-    "./env": "./src/env.ts",
     "./intents": "./src/intents.ts",
     "./deployment": "./src/deployment.ts",
     "./payments": "./src/payments.ts",

@@ -138,7 +138,6 @@ export type Liabilities = {
 export type NetworkFloat = {
   token: string
   accounts: { role: string; address: string; spends: string; balance: string }[]
-  sponsoredCount: number
   // What we hold to pay the network with, and what we have paid it
   held: string
   spent: string

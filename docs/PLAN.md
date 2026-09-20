@@ -16,7 +16,7 @@ Reasoning and measurements live in `docs/DESIGN.md`. This file tracks the build.
 
 | Decision | Choice |
 |---|---|
-| Structure | Vite SPA + Hono API + worker + Postgres, docker-compose |
+| Structure | Vite SPA + Hono API + worker + Postgres, ~redis~, docker-compose |
 | Liabilities | Retail vs business, from the provider at first payment, written once |
 | Fees | Users pay in AcmeUSD, charged on top. No sponsorship |
 | Offramp | `transferWithMemo` → indexer matches → issuer burns → USD released |
@@ -26,20 +26,10 @@ Reasoning and measurements live in `docs/DESIGN.md`. This file tracks the build.
 | Keys | admin and feePayer with the operator, issuer on the worker. The api holds none |
 | Controls | pause/unpause only. No supply cap, no freeze/seize |
 | Default fee token | Explicit `feeToken` on every call. `setUserToken` planned, not built |
-| Hosting | Fly. Three apps, one origin, Postgres a container we own |
 | Releases | `master` is protected. PR + green `check` and `docker`, then merge deploys |
 
 **Hard invariant: no unbacked coins.** Supply is created only by a settled
 onramp and burned only by a settled redemption.
-
-## Live state
-
-- Deployed at **https://acme-usd.fly.dev**, three Fly apps in `iad`
-- AcmeUSD at **`0x20C00000000000000000000067bd09f4379F0780`**, priced against pathUSD for fees
-- admin `0xD23A…89c4` · issuer `0xeE59…9bd9` · feePayer `0xB125…Ac91`
-- Fee pools were seeded with 500 pathUSD and 500 BetaUSD, both single-sided. Fees draw them down
-- 428 tests · `bun run check` green · CI runs the same gate, then deploys
-- Tests run against `acme_test`; they refuse to touch the live database
 
 ## Done
 
@@ -264,7 +254,7 @@ deployed app. Both found things reading the code had not.
       reading the admin page. It is what stands between a silent failure and
       somebody noticing
 
-**Not built, and the reason**
+**Not built, and the reason** - maybe if not a demo
 - Chargeback defences: hold periods, velocity limits by account age, 3-D Secure,
   identity tied to the funding instrument. The largest gap in the design and the
   most likely way a real deployment loses money, since a card payment reverses
@@ -326,15 +316,6 @@ for `pg.notify` finds nothing. The wrapper itself earns its place: it holds the
 channel, the JSON encoding, and the decision that a failed notify is never
 fatal.
 
-**Cover the frontend.** 39 of 70 source files are never loaded by a test, ~4700
-lines: all of `apps/cli`, every page but `Wallet`, most `lib` hooks. `Form.tsx`
-and `RedemptionProgress.tsx` are at ~10% of lines. `relay.ts` is 55%, which
-matters most since it is the access gate.
-
-**Drop `ox` back to `^0.14.44`.** Every transitive consumer pins 0.14.x: viem,
-accounts, tempo.ts, webauthx, wata, mppx. We are the only thing on 1.7.5, so the
-bump bought a second major of a signing library for no benefit.
-
 ## Verification to repeat before delivery
 
 - `docker compose up` from a clean clone, then the operator sequence
@@ -342,5 +323,10 @@ bump bought a second major of a signing library for no benefit.
   Add money and cash out have now been driven by hand through the deployed app,
   and every screen has been driven headless. **Send has not**, and it is the one
   flow no human has walked
-- Failure injection: kill worker mid-mint (exactly one mint); declined payment;
-  expired `validBefore`; drained fee pool; replayed range; dropped WS socket
+- Failure injection: 
+    - kill worker mid-mint (exactly one mint)
+    - declined payment
+    - expired `validBefore`
+    - drained fee pool
+    - replayed range
+    - dropped WS socket

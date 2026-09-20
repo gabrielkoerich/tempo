@@ -1,6 +1,6 @@
 import { type Database, offramps } from '@acme/db'
 import { assertOfframpTransition } from '@acme/shared/intents'
-import { encodeMemo, type MemoKeys } from '@acme/shared/memo'
+import { encodeMemo, type MemoKeys, UUID_RE } from '@acme/shared/memo'
 import { deserializeAmount, tokenAmountToCents } from '@acme/shared/money'
 import { describeFailure, type Instrument, payoutRail } from '@acme/shared/payments'
 import { desc, eq } from 'drizzle-orm'
@@ -11,7 +11,6 @@ import { recentOfframp } from './duplicates.js'
 const EXPIRY_MINUTES = 30
 
 const MIN_UNITS = 1_000_000n // $1.00
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export type CreateOfframpInput = {
   // Client-generated UUID; reusing it makes a retry idempotent

@@ -310,6 +310,18 @@ Order matters: extract, then test, and keep the extraction a pure move. This is
 the settlement loop, and `tsc` catches a threading mistake but not a logic
 slip.
 
+**Cover the browser.** Read the coverage report carefully first: "loaded" means
+imported by a test in this process, not tested. The api runs as a separate
+process for the HTTP suites, so `onramp.ts` answers four requests in
+`contract.test.ts` and still reports zero. Those paths have behavioural
+coverage the number cannot see.
+
+The real gap is the browser. Nothing exercises `App.tsx`, `Send.tsx`,
+`CashOut.tsx`, `AddMoney.tsx` or the `lib` hooks at all, and `Form.tsx` and
+`RedemptionProgress.tsx` sit near 10% of lines. Those are the files a refactor
+would be blind in, and they are also the ones biome flags for complexity:
+the complexity list and the untested list are nearly the same list.
+
 **Rename `publishChange` to `notifyChange`.** The mechanism is Postgres
 `NOTIFY`, and "publish" is generic pub/sub vocabulary, so grepping the worker
 for `pg.notify` finds nothing. The wrapper itself earns its place: it holds the

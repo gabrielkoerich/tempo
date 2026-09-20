@@ -1,7 +1,13 @@
 import type { Instrument } from '@acme/shared/payments'
 import { Hono } from 'hono'
 import type { AppDeps } from '../app.js'
-import { createOfframp, getOfframp, listOfframps, offrampInstructions } from '../offramp.js'
+import {
+  canFund,
+  createOfframp,
+  getOfframp,
+  listOfframps,
+  offrampInstructions,
+} from '../offramp.js'
 import { createOnramp, getOnramp, listOnramps } from '../onramp.js'
 import { userByAddress } from '../queries.js'
 import type { Viewer } from '../session.js'
@@ -169,6 +175,41 @@ export function intentRoutes(deps: AppDeps, viewer: Viewer): Hono {
       instructions: deps.issuerAddress
         ? offrampInstructions(row, deps.issuerAddress, deps.memoKeys)
         : null,
+    })
+  })
+
+  // Asking to fund a redemption, which can be refused.
+  //
+  // A wallet broadcasts its own transfers, so the relay never sees one and
+  // cannot stop it. This is the only server-side gate there is: the browser has
+  // to ask here before it can send, and once a deposit has arrived the answer
+  // is no. Without it a second click funds the same redemption twice and those
+  // tokens strand at the issuer with no intent left to settle them.
+  routes.post('/offramp/:id/fund', async (c) => {
+    const user = await profile(c.req.raw)
+    if ('error' in user) {
+      return c.json({ error: user.error }, user.status)
+    }
+    const id = c.req.param('id')
+    if (!UUID.test(id)) {
+      return c.json({ error: 'not found' }, 404)
+    }
+
+    const row = await getOfframp(deps.db, id, user.id)
+    if (!row) {
+      return c.json({ error: 'not found' }, 404)
+    }
+    const refusal = canFund(row)
+    if (refusal) {
+      return c.json({ error: refusal.error }, refusal.status)
+    }
+    if (!deps.issuerAddress) {
+      return c.json({ error: 'not ready' }, 503)
+    }
+
+    return c.json({
+      offramp: serializeOfframp(row),
+      instructions: offrampInstructions(row, deps.issuerAddress, deps.memoKeys),
     })
   })
 

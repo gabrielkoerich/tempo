@@ -93,6 +93,7 @@ export function CashOut({
         explorer={explorer}
         onClose={onClose}
         onFund={redemption.fund}
+        funded={redemption.funded}
         funding={redemption.funding}
         fundError={redemption.fundError ?? redemption.error}
       />

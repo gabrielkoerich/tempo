@@ -144,3 +144,21 @@ export function offrampInstructions(
 ): { to: string; from: string; memo: Hex } {
   return { to: issuerAddress, from: offramp.senderAddress, memo: encodeMemo(offramp.id, keys) }
 }
+
+// May this redemption be funded?
+//
+// A wallet broadcasts its own transfers, so the relay never sees one and cannot
+// refuse it. The browser asks before it sends, and this is the answer. Once a
+// deposit has arrived, funding again produces tokens at the issuer with no
+// intent left to settle them, and a chain transfer cannot be undone.
+export type FundRefusal = { error: string; status: 409 }
+
+export function canFund(row: { depositTxHash: string | null; status: string }): FundRefusal | null {
+  if (row.depositTxHash !== null) {
+    return { error: 'This redemption has already been funded.', status: 409 }
+  }
+  if (row.status !== 'awaiting_transfer') {
+    return { error: 'This redemption is no longer waiting for tokens.', status: 409 }
+  }
+  return null
+}

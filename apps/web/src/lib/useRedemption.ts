@@ -17,6 +17,10 @@ export type Redemption = {
   // destination stay valid until it expires, so there is nothing to re-quote
   fund: () => void
   funding: boolean
+  // A transfer left this tab, confirmed or not. The status stays
+  // `awaiting_transfer` until the chain is indexed, so without this the button
+  // comes back live and a second click funds the same redemption twice
+  funded: boolean
   fundError: Error | null
 }
 
@@ -92,11 +96,17 @@ export function useRedemption({
         throw new Error('nothing to send')
       }
       await ensureConnected(address)
+      // The server decides whether this may be funded. It refuses once a
+      // deposit has arrived, which is the only stop there is: the wallet
+      // broadcasts its own transfers and the relay never sees them.
+      const allowed = await api.fundOfframp(offramp.id)
       await transfer.mutateAsync({
         token,
-        to: instructions.to,
-        amount: BigInt(offramp.amount),
-        memo: instructions.memo,
+        // From the server's answer, not from the polled read, so the transfer
+        // is built from what was just authorised
+        to: allowed.instructions.to,
+        amount: BigInt(allowed.offramp.amount),
+        memo: allowed.instructions.memo,
         feeToken: token,
       })
     },
@@ -117,6 +127,11 @@ export function useRedemption({
     missing: Boolean(watching) && intent.isError,
     fund: refund.mutate,
     funding: refund.isPending,
+    // A transfer left this tab. The chain has not confirmed it yet, so the
+    // status is still `awaiting_transfer` and the button would otherwise come
+    // back live: a second click funds the same redemption twice, and those
+    // tokens strand at the issuer with no intent to settle them.
+    funded: quote.isSuccess || refund.isSuccess,
     fundError: refund.error,
   }
 }

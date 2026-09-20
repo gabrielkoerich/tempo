@@ -132,6 +132,18 @@ export function createApp(deps: AppDeps): Hono {
     path: '/auth',
     origin: deps.appOrigin,
     identity: { issuer: `${deps.walletHost}/api/oidc` },
+    // Signing in is the signup. There is nothing else we need from the holder,
+    // and what we do need comes from the provider when they first pay.
+    //
+    // Here rather than on the first `GET /me`, which made a read create a row.
+    // This runs on the verify POST, against an address SIWE has just proved.
+    onAuthenticate: async ({ address }) => {
+      const held = address.toLowerCase()
+      await deps.db
+        .insert(users)
+        .values({ address: held, displayName: `${held.slice(0, 6)}…${held.slice(-4)}` })
+        .onConflictDoNothing()
+    },
   })
   app.route('/', auth)
 
@@ -181,28 +193,9 @@ export function createApp(deps: AppDeps): Hono {
     const user = await userByAddress(deps.db, address)
     const isAdmin = deps.adminAddresses.includes(address.toLowerCase())
     if (!user) {
-      // Created on first sight, not after a form. Signing in is the signup:
-      // there is nothing else we need from the holder, and what we do need
-      // comes from the provider when they first pay.
-      const [fresh] = await deps.db
-        .insert(users)
-        .values({ address, displayName: `${address.slice(0, 6)}…${address.slice(-4)}` })
-        .onConflictDoNothing()
-        .returning()
-      const created = fresh ?? (await userByAddress(deps.db, address))
-      if (!created) {
-        return c.json({ error: 'could not open an account' }, 500)
-      }
-      return c.json({
-        address,
-        isAdmin,
-        explorer: explorerAddress(address),
-        profile: {
-          displayName: created.displayName,
-          accountType: created.accountType,
-          createdAt: created.createdAt,
-        },
-      })
+      // The row is written when the session is issued, so reaching here means
+      // a session outlived its user. Nothing to create on a read
+      return c.json({ error: 'could not open an account' }, 500)
     }
 
     return c.json({

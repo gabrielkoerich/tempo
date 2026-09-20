@@ -219,5 +219,12 @@ export const api = {
   offramp: (id: string): Promise<{ offramp: Offramp; instructions: OfframpInstructions | null }> =>
     request<{ offramp: Offramp; instructions: OfframpInstructions | null }>(`/offramp/${id}`),
 
+  // Asking to fund, which the server can refuse. A read cannot: the progress
+  // screen polls `offramp` and has to keep working after the deposit lands.
+  fundOfframp: (id: string): Promise<{ offramp: Offramp; instructions: OfframpInstructions }> =>
+    request<{ offramp: Offramp; instructions: OfframpInstructions }>(`/offramp/${id}/fund`, {
+      method: 'POST',
+    }),
+
   offramps: (): Promise<{ offramps: Offramp[] }> => request<{ offramps: Offramp[] }>('/offramps'),
 }

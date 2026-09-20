@@ -39,6 +39,7 @@ export function RedemptionProgress({
   onClose,
   onFund,
   funding,
+  funded,
   fundError,
 }: {
   offramp: Offramp
@@ -47,6 +48,8 @@ export function RedemptionProgress({
   // Sending the tokens for a quote that already exists
   onFund?: () => void
   funding?: boolean
+  // A transfer has already left this tab, confirmed or not
+  funded?: boolean
   fundError?: Error | null
 }): React.ReactElement {
   const { sentTokens, burned, done, working } = stepsFor(offramp.status)
@@ -83,7 +86,7 @@ export function RedemptionProgress({
         <Step doing="Releasing payment" did="Payment released" done={done} active={working === 2} />
       </ol>
 
-      {yours && onFund && (
+      {yours && onFund && !funded && (
         <>
           <p className="hint">
             Nothing has been sent yet, and nothing has been charged. This quote is good until{' '}

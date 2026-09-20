@@ -5,7 +5,7 @@
 // anything, though, and they did: an amount field took "aisjdiajsdi" happily
 // and only complained at submit.
 import { describe, expect, test } from 'bun:test'
-import { acceptAmount, acceptDigits } from '../src/components/Form'
+import { acceptAmount, acceptDigits, settleAmount } from '../src/components/Form'
 
 describe('an amount field', () => {
   test('letters never land', () => {
@@ -47,5 +47,32 @@ describe('a digits-only field', () => {
 
   test('it stops at its length rather than growing forever', () => {
     expect(acceptDigits('1'.repeat(40), 19)).toHaveLength(19)
+  })
+})
+
+// Typing stays untouched, the finished number settles.
+//
+// Formatting while typing makes "10.5" unreachable: the cursor jumps as soon as
+// the dot lands. On blur the number is done, and "100" reading as "100.00" next
+// to a quote that says "100.00" is the whole point.
+describe('an amount settling on blur', () => {
+  test('a whole number gains its cents', () => {
+    expect(settleAmount('100')).toBe('100.00')
+  })
+
+  test('a short decimal is padded', () => {
+    expect(settleAmount('10.5')).toBe('10.50')
+  })
+
+  test('more precision than cents is rounded, not truncated', () => {
+    expect(settleAmount('0.015722')).toBe('0.02')
+  })
+
+  test('an empty field stays empty, so it does not read as zero', () => {
+    expect(settleAmount('')).toBe('')
+  })
+
+  test('a lone dot is left alone rather than becoming NaN', () => {
+    expect(settleAmount('.')).toBe('.')
   })
 })

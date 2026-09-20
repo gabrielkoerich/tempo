@@ -96,6 +96,19 @@ jobs:
 
       # Lint, types and tests. No chain access and no keys: every test either
       # runs pure, against the disposable database, or against the api above.
+      # prool spawns this to run a local dev chain, so the chain path is tested
+      # against real TIP-20 precompiles rather than a mock. Cached by version.
+      - name: Cache the tempo node
+        id: tempo-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.tempo/bin
+          key: tempo-${{ runner.os }}-${{ runner.arch }}-v1.14.0
+
+      - name: Install the tempo node
+        if: steps.tempo-cache.outputs.cache-hit != 'true'
+        run: bash scripts/install-tempo.sh
+
       - run: bun run check
 
       # `bun run check` already emitted lcov, so this only formats it

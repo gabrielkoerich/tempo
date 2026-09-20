@@ -197,6 +197,33 @@ function disallowedMethod(body: unknown): string | null {
   return null
 }
 
+// The id a JSON-RPC error has to echo. A batch has no single one
+function idOf(body: unknown): unknown {
+  return Array.isArray(body) ? null : ((body as RpcBody).id ?? null)
+}
+
+function rpcError(body: unknown, code: number, message: string) {
+  return { jsonrpc: '2.0', id: idOf(body), error: { code, message } } as const
+}
+
+// The message to refuse a redemption funded from the wrong wallet, or null.
+//
+// Fails open: a guard that failed closed would block every send on a database
+// blip, and the worker check is the actual boundary.
+async function senderRefusal(deps: RelayDeps, body: unknown): Promise<string | null> {
+  const raw = rawTransaction(body)
+  if (!raw) {
+    return null
+  }
+  const mismatch = await wrongSender(deps, raw).catch((error) => {
+    log.error('relay: sender check failed', { error: error })
+    return null
+  })
+  return mismatch
+    ? `This redemption must be funded from ${mismatch.expected}. Switch to that wallet and try again.`
+    : null
+}
+
 export function createRelay(deps: RelayDeps): Hono {
   const relay = Handler.relay({
     // Off here, the app-level middleware owns CORS for every route
@@ -227,10 +254,7 @@ export function createRelay(deps: RelayDeps): Hono {
       .json()
       .catch(() => null)
     if (body === null) {
-      return c.json(
-        { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } },
-        400,
-      )
+      return c.json(rpcError(null, -32700, 'Parse error'), 400)
     }
 
     if (needsSession(body) && !(await deps.currentAddress(c.req.raw))) {
@@ -239,37 +263,12 @@ export function createRelay(deps: RelayDeps): Hono {
 
     const blocked = disallowedMethod(body)
     if (blocked) {
-      return c.json(
-        {
-          jsonrpc: '2.0',
-          id: Array.isArray(body) ? null : ((body as RpcBody).id ?? null),
-          error: { code: -32601, message: `Method not available: ${blocked}` },
-        },
-        400,
-      )
+      return c.json(rpcError(body, -32601, `Method not available: ${blocked}`), 400)
     }
 
-    const raw = rawTransaction(body)
-    if (raw) {
-      const mismatch = await wrongSender(deps, raw).catch((error) => {
-        // A guard that fails closed would block every send on a database blip.
-        // The worker check is the boundary, so failing open is the safe side.
-        log.error('relay: sender check failed', { error: error })
-        return null
-      })
-      if (mismatch) {
-        return c.json(
-          {
-            jsonrpc: '2.0',
-            id: Array.isArray(body) ? null : ((body as RpcBody).id ?? null),
-            error: {
-              code: -32000,
-              message: `This redemption must be funded from ${mismatch.expected}. Switch to that wallet and try again.`,
-            },
-          },
-          400,
-        )
-      }
+    const misdirected = await senderRefusal(deps, body)
+    if (misdirected) {
+      return c.json(rpcError(body, -32000, misdirected), 400)
     }
 
     return next()

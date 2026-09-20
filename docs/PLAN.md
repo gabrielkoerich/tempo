@@ -25,7 +25,7 @@ Reasoning and measurements live in `docs/DESIGN.md`. This file tracks the build.
 | Confirmation | Live WS subscription. Polling only backfills gaps |
 | Keys | admin and feePayer with the operator, issuer on the worker. The api holds none |
 | Controls | pause/unpause only. No supply cap, no freeze/seize |
-| Default fee token | `setUserToken` batched into the user's first send |
+| Default fee token | Explicit `feeToken` on every call. `setUserToken` planned, not built |
 | Hosting | Fly. Three apps, one origin, Postgres a container we own |
 | Releases | `master` is protected. PR + green `check` and `docker`, then merge deploys |
 

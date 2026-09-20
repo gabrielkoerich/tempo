@@ -231,7 +231,7 @@ The treasury holds no AcmeUSD and must not: holding any would mean minting suppl
 
 `setUserToken` records an account-level fee preference on chain. A wallet then pays fees in AcmeUSD without the app specifying it.
 
-It is account scoped, so ACME cannot set it for a user. The user must sign it. Rather than spend a passkey prompt during onboarding, it batches into the user's first send:
+It is account scoped, so ACME cannot set it for a user. The user must sign it. Rather than spend a passkey prompt during onboarding, the plan is to batch it into the user's first send. **This is not built**, and the shape it would take is:
 
 ```ts
 calls: [
@@ -240,7 +240,7 @@ calls: [
 ]
 ```
 
-One signature, one fee, no extra step. Inside our app it is belt and braces, since we always pass an explicit `feeToken`; it matters outside it, where the EVM fallback would reach for pathUSD the user does not hold.
+One signature, one fee, no extra step. It stays unbuilt because inside our app it changes nothing: every call passes an explicit `feeToken`, so fees are already paid in AcmeUSD. It matters outside our app, where the EVM fallback would reach for pathUSD the user does not hold.
 
 ## What the database holds
 
@@ -306,7 +306,7 @@ Cents are `bigint`, not `integer`. A 32-bit column caps one row at about $21.4M,
 
 ## Where Tempo differs from Ethereum
 
-### Fees are charged on top, in the same token
+### Fees are charged on top, and a redemption takes them out of the amount
 
 Calling `transfer` on a TIP-20 defaults the fee token to that same token. The docs are explicit that the amount is sent in full:
 
@@ -316,6 +316,8 @@ Calling `transfer` on a TIP-20 defaults the fee token to that same token. The do
 Our measurement agrees. A wallet holding 100 AcmeUSD sent 25 and was left with 74.734454, not 75.
 
 This is a correctness trap, not a cosmetic one. **A user can never send their whole balance.** A send-max button that fills in the full balance builds a transaction the network rejects. So the send screen computes `balance - maxFee`, and validates `amount + maxFee <= balance` before signing.
+
+**A redemption inverts this deliberately.** On chain the fee still comes off the top, but "cash out 25" should mean 25 leaves the wallet, not 25 plus a fee, or typing your whole balance always fails. So `redeemable` subtracts the fee from the amount and floors the rest to whole cents, because a payout has to be expressible in dollars. The remainder stays in the wallet rather than disappearing. Same protocol behaviour, opposite direction in the interface, and MAX works on both screens for different reasons.
 
 ### The reservation is the gas limit, not the gas used
 

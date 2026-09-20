@@ -5,16 +5,11 @@ import { createConfig, http } from 'wagmi'
 import { tempoWallet } from 'wagmi/tempo'
 import { ApiError } from './api'
 
-// The API is the browser's only network peer.
+// The transport points at our `/rpc`, not at Tempo, so policy has one place to
+// live. Passkey signing stays local: the key never leaves the authenticator.
 //
-// The transport points at our `/rpc` relay rather than at Tempo, so the page
-// never opens a connection to the chain. Passkey signing still happens locally
-// , the private key never leaves the authenticator, but filling, estimating
-// and broadcasting all pass through a place we control, which is where
-// submissions get recorded and fees get sponsored.
-// Same origin by default. nginx proxies /api to the api process in the
-// container, and vite proxies it in dev, so the session cookie is never
-// cross-site and CORS never enters the picture.
+// Same origin by default, nginx in the container and vite in dev, so the
+// session cookie is never cross-site and CORS never enters the picture.
 // `??` is wrong for build-time config. An unset Docker ARG still produces an
 // ENV, so the variable arrives as an empty string rather than undefined, and
 // `??` happily keeps it

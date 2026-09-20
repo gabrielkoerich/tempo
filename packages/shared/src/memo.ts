@@ -7,15 +7,13 @@ import {
 } from 'node:crypto'
 import { bytesToHex, type Hex, hexToBytes } from 'viem'
 
-// A 32-byte memo ties an onchain movement to the ledger row that authorized
-// it, which is what makes a retry idempotent: a memo already on chain means the
-// intent already settled.
+// A 32-byte memo ties an onchain movement to the row that authorized it, so a
+// memo already on chain means the intent already settled.
 //
-// AES-256(intent id) followed by a truncated HMAC over that ciphertext. A UUID
-// is exactly one AES block, so it needs no padding and no IV and stays
-// reversible. The tag makes a memo verifiable before anything decrypts it, and
-// both keys come from one secret through HKDF, because using the same bytes to
-// encrypt and to authenticate weakens both.
+// AES-256(intent id) plus a truncated HMAC over the ciphertext. A UUID is
+// exactly one AES block, so no padding and no IV. Both keys come from one
+// secret through HKDF: the same bytes encrypting and authenticating weakens
+// both.
 //
 // This stops an outsider authoring a memo. It does not stop them copying one,
 // and nothing here tries to: the sender check in the burner is what refuses a

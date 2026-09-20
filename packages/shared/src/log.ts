@@ -1,16 +1,8 @@
-// Structured logging for the long-running services.
+// One JSON object per line to stdout. Fly ships it with no agent, and LogsQL
+// filters JSON fields but greps prose: `level:error service:worker` is a query.
 //
-// Fly captures stdout from the machine, so a logger needs no transport, no
-// agent and no library to ship anything. What it does need is shape: Fly stores
-// logs in VictoriaLogs, and LogsQL can filter on JSON fields but has to pattern
-// match on prose. `level:error service:worker` is a query; "mint attempt failed
-// for 440dd422" is a grep.
-//
-// Hence one JSON object per line, and no winston. Winston exists to manage
-// transports we do not have.
-//
-// The CLI deliberately does not use this. An operator reading a terminal wants
-// sentences, not JSON.
+// No winston, which exists to manage transports we do not have. The CLI does
+// not use this at all, because an operator reading a terminal wants sentences.
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 

@@ -1,22 +1,9 @@
-// Stubbed USD rails.
+// Stubbed USD rails. Nothing here moves real money, and each accepts only
+// well-known test values so none can be mistaken for something that does.
 //
-// The assignment allows USD flows to be simulated, so nothing here moves real
-// money. Each rail accepts only well-known test values and refuses everything
-// else, so none can be mistaken for, or repurposed as, something that takes real
-// payment credentials.
-//
-// Rails are objects behind one interface rather than a pair of functions per
-// method. Adding a third rail should be a new object and a line in the registry,
-// not another branch in the onramp and another in the payout.
-//
-// The interface is asymmetric on purpose, because the real world is. A card can
-// take money and cannot send it: a refund reverses a specific earlier charge,
-// and a redemption is not a reversal of anything. A bank account can do both.
-// `canCharge` and `canPayOut` make that a fact the caller can check, and a
-// rejected call returns a typed failure rather than throwing.
-//
-// Failure paths exist because they have to be testable. A rail that always
-// succeeds would let the onramp's error handling go unexercised.
+// Asymmetric on purpose: a card takes money and cannot send it, because a
+// refund reverses a specific charge and a redemption reverses nothing. A bank
+// account does both. `canCharge` and `canPayOut` make that checkable.
 
 // Named constants rather than bare string unions, so a comparison reads as
 // `reason === PaymentFailure.Declined` and a typo is a compile error at the

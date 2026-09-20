@@ -138,17 +138,9 @@ async function catchUp(token: Address): Promise<void> {
   }
 }
 
-// Re-read recent history even though the cursor has passed it.
-//
-// `catchUp` only ever moves forward, so anything already indexed is never
-// looked at again. That is fine until a block is reorged away or a log is
-// missed, and then the bad row sits there until somebody runs `acme replay`.
-// Re-reading a trailing window makes that repair automatic, because a confirmed
-// read is authoritative: rows in the range the chain no longer reports are
-// deleted, and the cursor refuses to rewind.
-//
-// It is cheap. One `getLogs` over a window of blocks that almost always returns
-// exactly what we already hold, so the usual outcome is no writes at all.
+// `catchUp` only moves forward, so a reorged block would sit wrong until
+// somebody ran `acme replay`. Re-reading a trailing window repairs it: a
+// confirmed read is authoritative, and the cursor refuses to rewind.
 async function audit(token: Address): Promise<void> {
   const head = await clients.http.getBlockNumber()
   const range = auditWindow(head, CONFIRMATIONS, AUDIT_WINDOW)

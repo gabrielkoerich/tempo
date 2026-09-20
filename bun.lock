@@ -24,7 +24,7 @@
       "name": "@acme/api",
       "dependencies": {
         "@acme/db": "workspace:*",
-        "@acme/sdk": "workspace:*",
+        "@acme/ledger": "workspace:*",
         "@acme/shared": "workspace:*",
         "accounts": "^0.18.4",
         "hono": "^4.13.7",
@@ -39,7 +39,7 @@
       },
       "dependencies": {
         "@acme/db": "workspace:*",
-        "@acme/sdk": "workspace:*",
+        "@acme/ledger": "workspace:*",
         "@acme/shared": "workspace:*",
         "commander": "^15.0.0",
         "ox": "^0.14.44",
@@ -84,8 +84,8 @@
         "postgres": "^3.4.9",
       },
     },
-    "packages/sdk": {
-      "name": "@acme/sdk",
+    "packages/ledger": {
+      "name": "@acme/ledger",
       "dependencies": {
         "@acme/db": "workspace:*",
         "@acme/shared": "workspace:*",
@@ -109,7 +109,7 @@
 
     "@acme/db": ["@acme/db@workspace:packages/db"],
 
-    "@acme/sdk": ["@acme/sdk@workspace:packages/sdk"],
+    "@acme/ledger": ["@acme/ledger@workspace:packages/ledger"],
 
     "@acme/shared": ["@acme/shared@workspace:packages/shared"],
 

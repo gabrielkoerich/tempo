@@ -4,7 +4,7 @@
   "type": "module",
   "dependencies": {
     "@acme/db": "workspace:*",
-    "@acme/sdk": "workspace:*",
+    "@acme/ledger": "workspace:*",
     "@acme/shared": "workspace:*",
     "accounts": "^0.18.4",
     "hono": "^4.13.7",

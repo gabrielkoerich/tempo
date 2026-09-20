@@ -8,7 +8,7 @@
 // them.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { assertDisposableDatabase, createDatabase, tokenEvents, users } from '@acme/db'
-import { liabilities } from '@acme/sdk/liabilities'
+import { liabilities } from '@acme/ledger/liabilities'
 import { FEE_MANAGER } from '@acme/shared/chain'
 import { eq, inArray } from 'drizzle-orm'
 

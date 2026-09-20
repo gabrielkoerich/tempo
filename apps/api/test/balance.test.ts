@@ -6,7 +6,7 @@
 // credit leg and a debit leg that have to both be applied.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { assertDisposableDatabase, createDatabase, tokenEvents, users } from '@acme/db'
-import { liabilities } from '@acme/sdk/liabilities'
+import { liabilities } from '@acme/ledger/liabilities'
 import { eq } from 'drizzle-orm'
 import { activityFor, balanceOf } from '../src/queries.js'
 

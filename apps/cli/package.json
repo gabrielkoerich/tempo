@@ -7,7 +7,7 @@
   },
   "dependencies": {
     "@acme/db": "workspace:*",
-    "@acme/sdk": "workspace:*",
+    "@acme/ledger": "workspace:*",
     "@acme/shared": "workspace:*",
     "commander": "^15.0.0",
     "ox": "^0.14.44",

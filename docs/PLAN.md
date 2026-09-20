@@ -300,17 +300,25 @@ deployed app. Both found things reading the code had not.
 
 ## Improvements worth making
 
-Not defects. Each is a structure that works and would be better shaped.
+Not defects. Mostly the same goal: code that works but no test can reach, and
+the shape that keeps it out of reach.
 
-**Split `apps/worker/src/index.ts`.** 361 lines, and the only file in the worker
-at 0% coverage while `burner`, `minter` and `indexer` sit at 83-99%. Those two
-facts are one fact: importing it starts intervals, opens a WebSocket and
-connects to the chain, so no test can reach it. Roughly 135 of those lines are
-domain logic (`runWork`, `catchUp`, `audit`, `announce`, `collect`) that closes
-over module-scope globals. Moving them to `passes.ts` taking `{ db, pg, clients,
-token }` explicitly leaves ~226 lines of composition and makes the rest
-testable. Write the tests first: this is the settlement loop, `tsc` catches a
-threading mistake but not a logic slip.
+**Make the worker loop testable.** `apps/worker/src/index.ts` is the only file
+in the worker at 0% coverage, while `burner`, `minter` and `indexer` sit at
+83-99%. That is not a coincidence and not a line count: importing the file
+starts intervals, opens a WebSocket and connects to the chain, so a test cannot
+reach any of it. Roughly 135 of its 361 lines are domain logic (`runWork`,
+`catchUp`, `audit`, `announce`, `collect`) that closes over module-scope
+globals, which is what makes them unreachable.
+
+The goal is coverage of that logic, not a smaller file. Taking `{ db, pg,
+clients, token }` as arguments is what makes it callable from a test; moving it
+to `passes.ts` is only where it lands afterwards. Judge the change by whether
+those 135 lines end up covered, not by what `index.ts` weighs.
+
+Order matters: extract, then test, and keep the extraction a pure move. This is
+the settlement loop, and `tsc` catches a threading mistake but not a logic
+slip.
 
 **Rename `publishChange` to `notifyChange`.** The mechanism is Postgres
 `NOTIFY`, and "publish" is generic pub/sub vocabulary, so grepping the worker

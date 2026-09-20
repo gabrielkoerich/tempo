@@ -171,50 +171,51 @@ export function Send({
             unit="AcmeUSD"
             required
           />
-          {fee.data && estimated !== undefined && (
-            <>
-              {/* Here, not on the landing page. This is where the fee is
-                  actually charged, and where it is worth explaining, because it
-                  moves with the recipient rather than with the amount. */}
-              <details className="breakdown">
-                <summary>
-                  <span>Network fee, on top of the amount</span>
-                  <span className="breakdown-value">
-                    <Amount base={estimated} exact />
-                  </span>
-                </summary>
-                <dl className="meta">
-                  <div>
-                    <dt>Gas price, live</dt>
-                    <dd>{gwei(fee.data.gasPrice)} gwei</dd>
-                  </div>
-                  <div>
-                    <dt>Gas estimated</dt>
-                    <dd>{fee.data.gas.toLocaleString('en-US')}</dd>
-                  </div>
-                  <div>
-                    <dt>Reserved, with headroom</dt>
-                    <dd>{fee.data.limit.toLocaleString('en-US')}</dd>
-                  </div>
-                  <div>
-                    <dt>Paid in</dt>
-                    <dd>AcmeUSD, not a separate token</dd>
-                  </div>
-                  <div>
-                    <dt>Paid to</dt>
-                    <dd>Tempo validators. ACME takes nothing</dd>
-                  </div>
-                </dl>
-                <p className="hint">
-                  {fee.data.gas > 100_000n
-                    ? 'This recipient has no account yet, so this send pays to create one. Sending to them again costs far less.'
-                    : 'Tempo reserves the limit rather than the estimate, so the balance check uses the reservation.'}
-                </p>
-              </details>
-            </>
-          )}
-          {fee.isLoading && recipientIsValid && <p className="hint">Estimating the fee…</p>}
         </Field>
+
+        {fee.data && estimated !== undefined && (
+          <>
+            {/* Here, not on the landing page. This is where the fee is
+                actually charged, and where it is worth explaining, because it
+                moves with the recipient rather than with the amount. */}
+            <details className="breakdown">
+              <summary>
+                <span>Network fee, on top of the amount</span>
+                <span className="breakdown-value">
+                  <Amount base={estimated} exact />
+                </span>
+              </summary>
+              <dl className="meta">
+                <div>
+                  <dt>Gas price, live</dt>
+                  <dd>{gwei(fee.data.gasPrice)} gwei</dd>
+                </div>
+                <div>
+                  <dt>Gas estimated</dt>
+                  <dd>{fee.data.gas.toLocaleString('en-US')}</dd>
+                </div>
+                <div>
+                  <dt>Reserved, with headroom</dt>
+                  <dd>{fee.data.limit.toLocaleString('en-US')}</dd>
+                </div>
+                <div>
+                  <dt>Paid in</dt>
+                  <dd>AcmeUSD, not a separate token</dd>
+                </div>
+                <div>
+                  <dt>Paid to</dt>
+                  <dd>Tempo validators. ACME takes nothing</dd>
+                </div>
+              </dl>
+              <p className="hint">
+                {fee.data.gas > 100_000n
+                  ? 'This recipient has no account yet, so this send pays to create one. Sending to them again costs far less.'
+                  : 'Tempo reserves the limit rather than the estimate, so the balance check uses the reservation.'}
+              </p>
+            </details>
+          </>
+        )}
+        {fee.isLoading && recipientIsValid && <p className="hint">Estimating the fee…</p>}
 
         {overBalance && (
           <p className="notice error" role="alert">

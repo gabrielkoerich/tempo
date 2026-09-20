@@ -30,7 +30,7 @@
     "@acme/db": "workspace:*",
     "@acme/shared": "workspace:*",
     "ox": "^0.14.44",
-    "viem": "^2.56.3",
+    "viem": "^2.56.6",
     "drizzle-orm": "^0.45.2",
     "postgres": "^3.4.9"
   },

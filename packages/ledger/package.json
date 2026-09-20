@@ -11,6 +11,6 @@
     "@acme/db": "workspace:*",
     "@acme/shared": "workspace:*",
     "drizzle-orm": "^0.45.2",
-    "viem": "^2.56.3"
+    "viem": "^2.56.6"
   }
 }

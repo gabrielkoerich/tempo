@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import {
   assertDisposableDatabase,
   createDatabase,
+  offrampReturns,
   offramps,
   onramps,
   reserveEntries,
@@ -344,6 +345,55 @@ describe('a redemption funded more than once', () => {
     const result = await reconcile(db, { issuerAddress: ISSUER, chainSupply: 0n })
     const finding = result.findings.find((f) => f.kind === 'overfunded_redemption')
     expect(finding?.severity).toBe('critical')
+    expect(finding?.amount).toBe('5000000')
+  })
+
+  // Returning the surplus is a chain transfer from the issuer back to the
+  // wallet that sent it. Without a record of that, the finding survives the fix
+  // and every deploy after it reports a discrepancy that no longer exists.
+  test('a surplus that has been sent back is no longer a finding', async () => {
+    const settling = `0x${'e4'.repeat(32)}`
+    const surplus = `0x${'e5'.repeat(32)}`
+    const id = await settledRedemption(settling)
+    await arrival(id, settling)
+    await arrival(id, surplus)
+
+    const before = await reconcile(db, { issuerAddress: ISSUER, chainSupply: 0n })
+    expect(before.findings.find((f) => f.kind === 'overfunded_redemption')).toBeDefined()
+
+    await db.insert(offrampReturns).values({
+      depositTxHash: surplus,
+      offrampId: id,
+      toAddress: RETAIL,
+      amount: '5000000',
+      returnTxHash: `0x${'e6'.repeat(32)}`,
+    })
+
+    const after = await reconcile(db, { issuerAddress: ISSUER, chainSupply: 0n })
+    expect(after.findings.find((f) => f.kind === 'overfunded_redemption')).toBeUndefined()
+  })
+
+  // Returning one does not excuse another
+  test('a second surplus is still reported after the first is returned', async () => {
+    const settling = `0x${'e7'.repeat(32)}`
+    const returned = `0x${'e8'.repeat(32)}`
+    const outstanding = `0x${'e9'.repeat(32)}`
+    const id = await settledRedemption(settling)
+    await arrival(id, settling)
+    await arrival(id, returned)
+    await arrival(id, outstanding)
+
+    await db.insert(offrampReturns).values({
+      depositTxHash: returned,
+      offrampId: id,
+      toAddress: RETAIL,
+      amount: '5000000',
+      returnTxHash: `0x${'ea'.repeat(32)}`,
+    })
+
+    const result = await reconcile(db, { issuerAddress: ISSUER, chainSupply: 0n })
+    const finding = result.findings.find((f) => f.kind === 'overfunded_redemption')
+    expect(finding).toBeDefined()
     expect(finding?.amount).toBe('5000000')
   })
 

@@ -282,3 +282,26 @@ export const reserveEntries = pgTable(
     uniqueIndex('reserve_offramp_idx').on(table.offrampId),
   ],
 )
+
+// Surplus that has been sent back.
+//
+// Keyed on the arrival, because that is what the reconciler counts. Durable
+// rather than derived: `index:replay --reset` rebuilds token_events from the
+// chain and would lose a record kept there.
+export const offrampReturns = pgTable(
+  'offramp_returns',
+  {
+    // The surplus arrival this settles
+    depositTxHash: text('deposit_tx_hash').primaryKey(),
+    offrampId: uuid('offramp_id')
+      .notNull()
+      // A return has no meaning without the redemption it settles
+      .references(() => offramps.id, { onDelete: 'cascade' }),
+    toAddress: text('to_address').notNull(),
+    amount: tokenAmount('amount').notNull(),
+    // The transfer that sent it back
+    returnTxHash: text('return_tx_hash').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('offramp_returns_offramp_idx').on(table.offrampId)],
+)

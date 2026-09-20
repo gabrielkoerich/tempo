@@ -8,6 +8,7 @@ import {
   migrate,
   reconcile,
   replay,
+  returnSurplus,
   tokenCreate,
 } from './commands/index.js'
 
@@ -31,6 +32,7 @@ cli.register([
   keys,
   airdrop,
   reconcile,
+  returnSurplus,
 ])
 
 try {

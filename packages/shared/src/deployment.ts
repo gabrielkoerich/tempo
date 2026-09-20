@@ -1,7 +1,6 @@
 import type { Address } from 'viem'
 
 // Facts produced by `acme token:create` and `acme bootstrap`, then set as env.
-//
 // These were once rows in a config table. The table made the setup commands
 // depend on the database for something production never reads back: an operator
 // runs the commands once and pastes the output into their deployment secrets.

@@ -84,7 +84,6 @@ export function createApp(deps: AppDeps): Hono {
 
   // The wallet owns the passkey, we only need proof the browser controls an address
   // Security headers on every response.
-  //
   // None were set. The one that matters most here is framing: a payments app
   // that can be embedded is a payments app whose buttons can be clicked by
   // someone else's page, and this one has a Cash out button.
@@ -128,7 +127,6 @@ export function createApp(deps: AppDeps): Hono {
     identity: { issuer: `${deps.walletHost}/api/oidc` },
     // Signing in is the signup. There is nothing else we need from the holder,
     // and what we do need comes from the provider when they first pay.
-    //
     // Here rather than on the first `GET /me`, which made a read create a row.
     // This runs on the verify POST, against an address SIWE has just proved.
     onAuthenticate: async ({ address }) => {

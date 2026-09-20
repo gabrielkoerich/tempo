@@ -7,7 +7,6 @@ import { apiUrl } from './wagmi.config'
 
 // Typed client for our API. Every read the UI performs goes through here rather
 // than through an RPC call, so balances and history come from the indexer.
-//
 // `credentials: 'include'` matters: the passkey session is a cookie set by the
 // WebAuthn handler, and the API is served from a different origin in dev.
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

@@ -268,7 +268,6 @@ function Row({
 }
 
 // The addresses behind the unattributed total.
-//
 // The bucket says tokens are held outside our flows. It does not say by whom,
 // how much each, or whether it is one address or fifty, which is the difference
 // between "someone paid a friend" and "something is wrong".
@@ -329,7 +328,6 @@ function Holder({ holder }: { holder: UnattributedHolder }): React.ReactElement 
 }
 
 // What the reconciler found.
-//
 // Every defect so far left the system working and silent, so an admin needs to
 // see that the checks ran and came back empty, not merely see nothing.
 function Checks({

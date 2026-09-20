@@ -82,7 +82,6 @@ export function encodeMemo(intentId: string, keys: MemoKeys): Hex {
 }
 
 // Recover the intent UUID, or null if we did not write this memo.
-//
 // Every failure returns null rather than throwing. The indexer runs this over
 // every memo on chain, and most of them belong to other applications.
 export function decodeMemo(memo: Hex | null | undefined, keys: MemoKeys): string | null {

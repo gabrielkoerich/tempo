@@ -139,7 +139,6 @@ export const onramps = pgTable(
     paymentRef: text('payment_ref'),
 
     // What ACME paid the network to put this on chain, in pathUSD base units.
-    //
     // The user pays no fee on an onramp: a first mint creates their account,
     // which is the most expensive thing that happens here, and they hold no
     // AcmeUSD yet to pay it with. Recorded per intent so what sponsorship
@@ -284,7 +283,6 @@ export const reserveEntries = pgTable(
 )
 
 // Surplus that has been sent back.
-//
 // Keyed on the arrival, because that is what the reconciler counts. Durable
 // rather than derived: `index:replay --reset` rebuilds token_events from the
 // chain and would lose a record kept there.

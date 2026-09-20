@@ -48,7 +48,6 @@ export function Wallet({
   })
 
   // Activity is paged, because it only ever grows.
-  //
   // An account that has been used for a while has hundreds of rows, and asking
   // for all of them made the first paint wait on the longest history. A page
   // arrives, and the next one is fetched when the end of the list comes into
@@ -86,7 +85,6 @@ export function Wallet({
   })
 
   // Everything but a completed mint, which the chain already reports.
-  //
   // `expired` used to be filtered out too, so an intent that was never paid
   // stopped saying "Adding money" by disappearing. From the user's side money
   // they thought they were sending simply went missing from the list. It stays,
@@ -94,7 +92,6 @@ export function Wallet({
   const inFlight = (pending.data?.onramps ?? []).filter((onramp) => onramp.status !== 'minted')
 
   // Redemptions still in progress.
-  //
   // A cash out outlives the tab it was started in: the burn and the payout are
   // the worker's, not the browser's. Closing the page used to be the end of the
   // only view of it. These rows are the way back in.
@@ -112,7 +109,6 @@ export function Wallet({
   )
 
   // One list, ordered by when things happened.
-  //
   // The two sources were rendered one after the other, so everything still in
   // flight sat above everything on chain regardless of date, and a failure from
   // yesterday appeared above a payment from this morning. A ledger that is not
@@ -207,13 +203,11 @@ export function Wallet({
 }
 
 // An onramp the chain has not caught up with yet.
-//
 // Shown with its real state rather than a spinner, because the states differ in
 // what the user should do: waiting is patience, failed is a retry, and a payment
 // that failed means no money left their account.
 export function Pending({ onramp }: { onramp: Onramp }) {
   // A payment that failed added nothing, so it is not a credit.
-  //
   // It rendered as "+25.00" in the same green as money that arrived, which is
   // the list saying the opposite of what happened. A failed row still belongs
   // here, because the attempt is a fact worth seeing, but it is shown as the
@@ -247,7 +241,6 @@ export function Pending({ onramp }: { onramp: Onramp }) {
 }
 
 // A cash out still being worked on, as a row you can click back into.
-//
 // It is not a chain event, so nothing in the indexed activity will ever show
 // it, and the tokens have already left the balance. Without this row the money
 // is simply gone from the page until the payout lands.
@@ -306,7 +299,6 @@ function describeOfframp(status: Offramp['status']): string {
 }
 
 // One format for every row, whatever produced it.
-//
 // Pending rows and chain rows each formatted their own date, and the two
 // disagreed on the hour: "8:57 AM" next to "08:34 AM" in the same list.
 function when(at: string | Date): string {

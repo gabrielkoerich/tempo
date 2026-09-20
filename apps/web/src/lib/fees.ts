@@ -3,7 +3,6 @@ import { estimateGas, getGasPrice } from 'wagmi/actions'
 import { config } from './wagmi.config'
 
 // What a transfer costs the sender, in AcmeUSD.
-//
 // The parts travel with the total, because the fee moves with the recipient: a
 // first payment to a new address pays 250,000 gas to create it, about
 // seventeen times a plain transfer.
@@ -64,7 +63,6 @@ export function gwei(price: bigint): string {
 }
 
 // The most that can actually be sent.
-//
 // Naively this is the balance; in practice it is the balance minus the fee,
 // because the fee is taken on top. Offering the full balance builds a
 // transaction the network rejects.

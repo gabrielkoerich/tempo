@@ -2,7 +2,6 @@ import { createLogger } from '@acme/shared/log'
 import { type Address as Address_, isAddress } from 'viem'
 
 // Who is asking, and what they are allowed to ask about.
-//
 // Built once and handed to every route group, so the answer to "is this
 // allowed" has one implementation rather than one per route.
 const log = createLogger('api')

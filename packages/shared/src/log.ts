@@ -1,6 +1,5 @@
 // One JSON object per line to stdout. Fly ships it with no agent, and LogsQL
 // filters JSON fields but greps prose: `level:error service:worker` is a query.
-//
 // No winston, which exists to manage transports we do not have. The CLI does
 // not use this at all, because an operator reading a terminal wants sentences.
 

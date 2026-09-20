@@ -1,6 +1,5 @@
 // Stubbed USD rails. Nothing here moves real money, and each accepts only
 // well-known test values so none can be mistaken for something that does.
-//
 // Asymmetric on purpose: a card takes money and cannot send it, because a
 // refund reverses a specific charge and a redemption reverses nothing. A bank
 // account does both. `canCharge` and `canPayOut` make that checkable.
@@ -50,7 +49,6 @@ export type TokenizeResult =
   | { ok: false; reason: PaymentFailure }
 
 // Who the provider says this is.
-//
 // A ramp does not ask the holder whether they are a person or a company. The
 // provider runs KYC and returns the answer, so asking would collect an
 // unverified self-declaration in place of something verified.

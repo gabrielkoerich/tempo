@@ -4,7 +4,6 @@ import { useAccount, useConnect, useConnectors, useSignMessage } from 'wagmi'
 import { signIn } from './session'
 
 // Signing in, shared by the masthead button and the landing page.
-//
 // Two steps that look like one. Connecting proves the user holds the wallet;
 // it proves nothing to our api, which only accepts a session bound by SIWE. So
 // connect, then sign, and treat the pair as a single action, because a user who

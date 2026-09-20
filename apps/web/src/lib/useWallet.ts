@@ -4,7 +4,6 @@ import { useAccount, useConnect, useConnectors } from 'wagmi'
 // A session outlives a wallet connection: the cookie lasts a day, the connector
 // is gone after a reload. So a signed-in user can reach Send with nothing behind
 // them and get "Connector not connected".
-//
 // Call it from a click. A popup outside a user gesture is blocked.
 export function useEnsureConnected(): (expected?: string) => Promise<void> {
   const account = useAccount()
@@ -14,7 +13,6 @@ export function useEnsureConnected(): (expected?: string) => Promise<void> {
   return useCallback(
     async (expected?: string) => {
       // Connected is not enough: it has to be the same account.
-      //
       // A wallet can hold several, and the one it signs with is whichever it has
       // selected, not whichever our session belongs to. When they differ the
       // transaction is signed by an address with no balance and reverts on chain,

@@ -69,7 +69,6 @@ const clients = createChainClients({
 })
 
 // What the network charged us for a transaction, in pathUSD base units.
-//
 // Gas is priced in 18-decimal terms and TIP-20 tokens carry six, which is the
 // same scaling the send screen applies to quote a fee. Undefined rather than
 // zero when a receipt does not carry it, so an unrecorded cost is

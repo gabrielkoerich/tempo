@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react'
 
 // Calls `onReach` when the returned ref's element comes near the viewport.
-//
 // A "load more" button would work, but the list is a ledger and a ledger is
 // read by scrolling. The observer fires ahead of the element being visible, so
 // the next page is usually there by the time the user reaches the end of this

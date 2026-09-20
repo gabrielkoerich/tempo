@@ -144,7 +144,6 @@ export async function listOfframps(
 }
 
 // What the user must send, and the memo that identifies it as this intent.
-//
 // `from` is not advice. Tokens sent from any other wallet settle nothing, and a
 // chain transfer cannot be undone, so the client shows it and refuses to sign
 // with the wrong wallet rather than letting the user find out afterwards.
@@ -157,7 +156,6 @@ export function offrampInstructions(
 }
 
 // May this redemption be funded?
-//
 // A wallet broadcasts its own transfers, so the relay never sees one and cannot
 // refuse it. The browser asks before it sends, and this is the answer. Once a
 // deposit has arrived, funding again produces tokens at the issuer with no

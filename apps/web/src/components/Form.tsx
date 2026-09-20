@@ -1,7 +1,6 @@
 import type React from 'react'
 
 // The shared pieces every screen's form is built from.
-//
 // Each screen used to write its own label, input and hint, so they drifted: the
 // landing page grew a rounded card with panelled fields while add money, send
 // and cash out kept plain ones, and moving between them changed the furniture
@@ -24,7 +23,6 @@ export function Card({
 }
 
 // A labelled field: the label, then the well the value sits in, then the hint.
-//
 // The label used to sit inside the well, above the input. That put two things
 // of different kinds in one box, and left the well's height depending on how
 // long the label was. Outside, every well on a screen is the same height and
@@ -59,7 +57,6 @@ export function Field({
 }
 
 // A field the user does not fill in: a quote, a total, a converted amount.
-//
 // It is built from the same parts as `Field` so the pair reads as one exchange.
 // "You pay" and "You receive" differ in whether you can type in them, and in
 // nothing else.
@@ -110,7 +107,6 @@ export function acceptAmount(raw: string, decimals = 6): string {
 }
 
 // Settle a typed amount to whole cents when the field loses focus.
-//
 // Not while typing: reformatting under the cursor makes "10.5" impossible to
 // reach. On blur the number is finished, and "100" reading as "100.00" beside a
 // quote that already says "100.00" is the point.
@@ -128,7 +124,6 @@ export function acceptDigits(raw: string, max?: number): string {
 }
 
 // The one number a screen is about.
-//
 // The unit follows the number, where the quote it is compared against already
 // put it: "25 USD" against "25 AcmeUSD". It used to lead with a `$` glyph, so
 // the two halves of the same exchange were written in two different notations

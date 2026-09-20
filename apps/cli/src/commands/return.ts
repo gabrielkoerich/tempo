@@ -5,7 +5,6 @@ import { and, eq, isNotNull, ne, sql } from 'drizzle-orm'
 import { type Context, createContext, step, usd } from '../context.js'
 
 // Sending back tokens that funded a redemption twice.
-//
 // The owner is not in question: the check matches arrivals whose sender is the
 // wallet that owns the intent, so the surplus goes back where it came from. The
 // transfer is recorded against the arrival, because that is what the reconciler

@@ -9,7 +9,6 @@ import { rememberAmount } from '../lib/intent'
 import type { SignInState } from '../lib/useSignIn'
 
 // The landing page quotes real numbers before asking for a wallet.
-//
 // `signin` is passed in, not taken from the hook. Calling useSignIn() here and
 // in the masthead made two independent states, so a failure from this button
 // lived in an instance nothing rendered: the click did nothing and said

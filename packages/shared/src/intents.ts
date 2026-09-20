@@ -1,7 +1,6 @@
 // A database transaction and a chain transaction cannot commit together, so
 // each transition commits *before* the side effect it authorizes. A crash then
 // lands on a state that says what has and has not happened.
-//
 // Declared rather than implied by scattered `if`s, so "what may follow this" is
 // a fact with a test.
 

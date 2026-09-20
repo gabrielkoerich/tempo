@@ -5,6 +5,7 @@ import { deserializeAmount, tokenAmountToCents } from '@acme/shared/money'
 import { describeFailure, type Instrument, payoutRail } from '@acme/shared/payments'
 import { desc, eq } from 'drizzle-orm'
 import type { Hex } from 'viem'
+import { recentOfframp } from './duplicates.js'
 
 // How long a user has to send their tokens before the quote lapses
 const EXPIRY_MINUTES = 30
@@ -69,6 +70,17 @@ export async function createOfframp(
       return { ok: false, status: 403, error: 'not your redemption' }
     }
     return { ok: true, offramp: existing, replayed: true }
+  }
+
+  // A double click is not a retry. The page mints a fresh id per click, so the
+  // check above sees two different redemptions for the same tokens and lets
+  // both through. The user then funds one of them for nothing.
+  const duplicate = await recentOfframp(db, {
+    userId: input.userId,
+    amount: amount.toString(),
+  })
+  if (duplicate) {
+    return { ok: false, status: duplicate.status, error: duplicate.error }
   }
 
   // Refuse before the user moves any tokens. A redemption with nowhere to pay

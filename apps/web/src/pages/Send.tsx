@@ -12,7 +12,6 @@ import { canAfford, estimateTransferFee, gwei, maxSendable } from '../lib/fees'
 import { useEnsureConnected } from '../lib/useWallet'
 
 // Send AcmeUSD.
-//
 // The passkey signs in Tempo Wallet and the transaction is broadcast through
 // our relay, so the browser never talks to the chain directly. The fee is shown
 // before signing because it is charged on top of the amount and varies by more

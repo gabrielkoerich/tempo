@@ -28,7 +28,6 @@ const TRANSFER_WITH_MEMO = [
 const BROADCAST_METHODS = new Set(['eth_sendRawTransaction', 'eth_sendRawTransactionSync'])
 
 // Methods the browser may call through us.
-//
 // Without this the endpoint is an open Tempo gateway anyone can point at. The
 // list covers what wagmi needs to fill, sign, broadcast and confirm a
 // transaction, and nothing more.
@@ -53,7 +52,6 @@ const ALLOWED_METHODS = new Set([
 ])
 
 // What a signed-out page may ask for.
-//
 // The landing page quotes the mint fee before anyone has an account, so a gas
 // price has to be reachable without a session. Both are cheap to serve and
 // worth nothing to steal, which is what makes the hole safe to leave open.

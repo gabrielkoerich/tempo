@@ -5,7 +5,6 @@ import { api } from '../lib/api'
 import { Amount, shortAddress } from './Amount'
 
 // The account control in the masthead.
-//
 // It used to be a bare "Sign out", which put the only destructive action in the
 // place people look to confirm which wallet they are using. Now the address and
 // balance sit there, and signing out is a deliberate second step behind them.

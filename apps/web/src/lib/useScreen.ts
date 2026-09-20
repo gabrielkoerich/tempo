@@ -14,7 +14,6 @@ import { useCallback, useEffect, useState } from 'react'
 export type Screen = 'wallet' | 'add' | 'send' | 'cash-out' | 'admin'
 
 // A screen, and for `cash-out` which redemption is being watched.
-//
 // A redemption outlives the tab it was started in: the tokens are on chain and
 // the burn and payout happen in a worker. Without an id in the URL, closing the
 // page was the end of the only view of it, and the only honest thing left to

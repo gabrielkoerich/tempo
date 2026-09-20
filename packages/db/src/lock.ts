@@ -12,7 +12,6 @@ import type { Sql } from 'postgres'
 const INDEXER_SWEEP = 4_027_001
 
 // Runs `work` if no one else holds the lock, otherwise returns null.
-//
 // Never waits. A sweep that is already running is a reason to skip this pass,
 // not to queue behind it.
 export async function withSweepLock<T>(sql: Sql, work: () => Promise<T>): Promise<T | null> {

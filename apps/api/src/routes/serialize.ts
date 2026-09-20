@@ -1,5 +1,4 @@
 // What a client is allowed to see of an intent.
-//
 // An allow list, not the row: bank tokens, account last four, sender
 // addresses and user ids all live on these tables and none of them belongs
 // in a response. A column added later ships nothing until it is named here.

@@ -51,7 +51,6 @@ export function App(): React.ReactElement {
   useChanges(me.data?.address)
 
   // Land on add money when that is what the landing page was for.
-  //
   // Someone who typed an amount and then signed in has already said what they
   // came to do. Dropping them on a wallet and asking them to click Add money
   // makes them say it twice.

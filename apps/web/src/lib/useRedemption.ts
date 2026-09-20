@@ -25,7 +25,6 @@ export type Redemption = {
 }
 
 // Quoting, funding and following one redemption.
-//
 // Quote and transfer are separate signatures, so a failure between them leaves
 // a redemption to retry rather than money in limbo.
 export function useRedemption({

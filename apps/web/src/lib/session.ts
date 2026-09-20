@@ -1,7 +1,6 @@
 import { apiUrl } from './wagmi.config'
 
 // Prove to our API which wallet the browser controls.
-//
 // The wallet holds the key, so a cookie alone says nothing. SIWE closes that:
 // the API issues a single-use challenge, the wallet signs it, and the API binds
 // the recovered address to a session. Nothing here touches a private key, the

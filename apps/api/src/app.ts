@@ -84,7 +84,6 @@ export function createApp(deps: AppDeps): Hono {
 
   // The wallet owns the passkey, we only need proof the browser controls an address
   // Security headers on every response.
-  //
   // None were set. The one that matters most here is framing: a payments app
   // that can be embedded is a payments app whose buttons can be clicked by
   // someone else's page, and this one has a Cash out button.
@@ -101,20 +100,14 @@ export function createApp(deps: AppDeps): Hono {
     c.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
   })
 
-  // Rate limits, tightest where abuse costs the most.
+  // Tightest where abuse costs most: sign-in, then anything that starts work
+  // outliving the request. Reads are generous.
   //
-  // Signing in is the cheapest thing to brute force and the most valuable to
-  // land, so it is held tightest. Payments and redemptions are next, because
-  // each one starts work that outlives the request. Reads are generous.
+  // 60 a minute on sign-in, not 20. With no session yet the limiter falls back
+  // to the client address, so an office behind one address shares the budget.
   //
-  // The window shortens in development rather than the limits loosening. Tests
-  // that prove a limit exists have to exhaust it, and a shared minute-long
-  // window would then fail every later test for reasons unrelated to what it
-  // asserts. Same thresholds, so the behaviour under test is the real one.
-  // 60 a minute on sign-in, not 20. Sign-in has no session yet, so the limiter
-  // falls back to the client address, and an office or a household behind one
-  // address would share the budget. A limit that stops credential stuffing but
-  // locks out a shared connection has traded a real problem for a worse one.
+  // Development shortens the window, never the thresholds, so a test that has
+  // to exhaust a limit does not spend every later test's budget.
   const window = deps.rateLimitWindowMs ?? 60_000
   app.use('/auth/*', rateLimit({ db: deps.db, scope: 'auth', limit: 60, windowMs: window }))
   app.use('/auth', rateLimit({ db: deps.db, scope: 'auth', limit: 60, windowMs: window }))
@@ -134,7 +127,6 @@ export function createApp(deps: AppDeps): Hono {
     identity: { issuer: `${deps.walletHost}/api/oidc` },
     // Signing in is the signup. There is nothing else we need from the holder,
     // and what we do need comes from the provider when they first pay.
-    //
     // Here rather than on the first `GET /me`, which made a read create a row.
     // This runs on the verify POST, against an address SIWE has just proved.
     onAuthenticate: async ({ address }) => {

@@ -53,7 +53,6 @@ async function take(db: Database, key: string, limit: number, windowMs: number):
 }
 
 // Who to count against.
-//
 // The session when there is one, because a signed-in user is the thing being
 // limited and they may share an address with a household or an office. The
 // client IP otherwise, taken from Fly's header rather than a hop-by-hop one

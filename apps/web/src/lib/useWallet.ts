@@ -1,19 +1,10 @@
 import { useCallback } from 'react'
 import { useAccount, useConnect, useConnectors } from 'wagmi'
 
-// Make sure the wallet is connected before asking it to sign.
-//
-// A session and a wallet connection are different things with different
-// lifetimes. The session is our cookie and lasts a day; the connection lives in
-// the browser and can be gone after a reload, a different tab, or the wallet
-// being disconnected from its own side. Keying the app on the session is right,
-// because that is what the api accepts, but it means a signed-in user can reach
-// Send or Cash out with no connector behind them, and the first thing they see
-// is "Connector not connected" from a library they have never heard of.
-//
-// Reconnecting is invisible when it works: the wallet already knows this user,
-// so it returns without a prompt. It must be called from a click, though, since
-// a popup opened outside a user gesture is blocked.
+// A session outlives a wallet connection: the cookie lasts a day, the connector
+// is gone after a reload. So a signed-in user can reach Send with nothing behind
+// them and get "Connector not connected".
+// Call it from a click. A popup outside a user gesture is blocked.
 export function useEnsureConnected(): (expected?: string) => Promise<void> {
   const account = useAccount()
   const connect = useConnect()
@@ -22,7 +13,6 @@ export function useEnsureConnected(): (expected?: string) => Promise<void> {
   return useCallback(
     async (expected?: string) => {
       // Connected is not enough: it has to be the same account.
-      //
       // A wallet can hold several, and the one it signs with is whichever it has
       // selected, not whichever our session belongs to. When they differ the
       // transaction is signed by an address with no balance and reverts on chain,

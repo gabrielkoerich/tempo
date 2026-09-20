@@ -5,7 +5,6 @@ import { and, eq, gt, isNull, or, sql } from 'drizzle-orm'
 // Challenges and sessions for the Accounts SDK, all of it expiring. No
 // credential material: the wallet owns the passkey and sign-in recovers the
 // address from a SIWE signature.
-//
 // `take` is DELETE ... RETURNING, which is linearizable in Postgres and is what
 // makes a challenge single use: two callers racing it cannot both win.
 export function postgresKv(db: Database): Kv.Kv {

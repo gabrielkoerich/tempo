@@ -12,7 +12,6 @@ import { estimateTransferFee, redeemable } from '../lib/fees'
 import { useRedemption } from '../lib/useRedemption'
 
 // Cash out.
-//
 // ACME cannot move first: the tokens are the user's and only their wallet can
 // authorize the transfer. So we quote, the user sends to the issuer with a
 // memo, and dollars are released only once those tokens are burned.

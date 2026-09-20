@@ -8,21 +8,11 @@ import { currentIssueFee } from '../lib/fees'
 import { rememberAmount } from '../lib/intent'
 import type { SignInState } from '../lib/useSignIn'
 
-// The landing page.
-//
-// It shows the thing the product does rather than describing it: a real amount
-// field, quoting real numbers, before anyone is asked for a wallet. The quote
-// is the honest part. One dollar buys one AcmeUSD with no spread, and the fee
-// comes from the chain's current gas price, so what is shown here is what will
-// be charged.
-//
-// Signing in is a consequence of wanting the thing, not a gate in front of it.
-// `signin` is passed in rather than taken from the hook here.
-//
-// Calling useSignIn() in both this component and the masthead created two
-// independent states, so a failure raised by this button lived in an instance
-// nothing rendered: the click did nothing and said nothing. One owner, one
-// error, wherever it was started from.
+// The landing page quotes real numbers before asking for a wallet.
+// `signin` is passed in, not taken from the hook. Calling useSignIn() here and
+// in the masthead made two independent states, so a failure from this button
+// lived in an instance nothing rendered: the click did nothing and said
+// nothing.
 export function SignIn({ signin }: { signin: SignInState }): React.ReactElement {
   const [amount, setAmount] = useState('100')
   // What ACME pays to put this balance on chain. Shown struck through, because

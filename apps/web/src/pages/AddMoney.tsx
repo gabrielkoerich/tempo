@@ -10,7 +10,6 @@ import { currentIssueFee } from '../lib/fees'
 import { takeIntendedAmount } from '../lib/intent'
 
 // Add money.
-//
 // The API returns once the payment is durable, not once the tokens exist, the
 // mint happens in the worker, which holds the only issuer key. So the screen
 // shows the real state as it progresses rather than claiming success early and

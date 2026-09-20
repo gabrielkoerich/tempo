@@ -1,14 +1,8 @@
-// State machines for onramp and offramp.
-//
-// A database transaction and a blockchain transaction cannot be committed
-// atomically, so every flow here is a sequence of durable states where each
-// transition is committed *before* the side effect it authorizes. A crash
-// therefore always lands on a state that says what has and has not happened,
-// and the worker resumes from it.
-//
-// Transitions are declared rather than implied by scattered `if`s so that
-// "which states can follow this one" is a fact with a test, not a reading of
-// the code.
+// A database transaction and a chain transaction cannot commit together, so
+// each transition commits *before* the side effect it authorizes. A crash then
+// lands on a state that says what has and has not happened.
+// Declared rather than implied by scattered `if`s, so "what may follow this" is
+// a fact with a test.
 
 export type OnrampStatus =
   | 'created'

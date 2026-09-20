@@ -104,7 +104,6 @@ export type UnattributedHolder = {
 }
 
 // The addresses behind the `unattributed` bucket.
-//
 // A total tells an admin that tokens are held outside our flows. It does not
 // tell them by whom, how much each, or whether it is one stranger or fifty. The
 // bucket is the number on the page; this is what you click through to.

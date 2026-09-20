@@ -86,7 +86,12 @@ export function RedemptionProgress({
         <Step doing="Releasing payment" did="Payment released" done={done} active={working === 2} />
       </ol>
 
-      {yours && onFund && !funded && (
+      {/* `funded` is this component's own mutation state, so navigating away and
+          back loses it and the button returns while the status still lags.
+          `depositTxHash` is the durable answer, and matches what the server
+          refuses on. Both, because the hash is null in the window between
+          signing and the worker indexing it. */}
+      {yours && onFund && !funded && !offramp.depositTxHash && (
         <>
           <p className="hint">
             Nothing has been sent yet, and nothing has been charged. This quote is good until{' '}

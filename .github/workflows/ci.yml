@@ -140,8 +140,11 @@ jobs:
             gh pr comment "$PR" --body "$BODY"
           fi
 
+      # `bun --cwd apps/web run build` printed usage and exited 0, so this never
+      # built anything. Run it from the directory instead.
       - name: Build the frontend
-        run: bun --cwd apps/web run build
+        working-directory: apps/web
+        run: bun run build
 
   docker:
     runs-on: ubuntu-latest

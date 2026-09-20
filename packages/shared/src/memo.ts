@@ -1,7 +1,10 @@
-import { ecb } from '@noble/ciphers/aes.js'
-import { hkdf } from '@noble/hashes/hkdf'
-import { hmac } from '@noble/hashes/hmac'
-import { sha256 } from '@noble/hashes/sha2'
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  hkdfSync,
+  timingSafeEqual,
+} from 'node:crypto'
 import { bytesToHex, type Hex, hexToBytes } from 'viem'
 
 // A 32-byte memo ties an onchain movement to the ledger row that authorized
@@ -33,7 +36,8 @@ export function memoKeys(secret: string): MemoKeys {
   if (secret.length < 32) {
     throw new Error('MEMO_SECRET needs at least 32 characters')
   }
-  const derive = (label: string) => hkdf(sha256, utf8(secret), undefined, utf8(label), 32)
+  const derive = (label: string) =>
+    new Uint8Array(hkdfSync('sha256', utf8(secret), new Uint8Array(0), utf8(label), 32))
   return { cipher: derive('acme/memo/cipher'), mac: derive('acme/memo/mac') }
 }
 
@@ -48,7 +52,22 @@ export function requireMemoSecret(env: NodeJS.ProcessEnv = process.env): string 
 }
 
 function tagFor(keys: MemoKeys, ciphertext: Uint8Array): Uint8Array {
-  return hmac(sha256, keys.mac, ciphertext).slice(0, TAG_BYTES)
+  return new Uint8Array(createHmac('sha256', keys.mac).update(ciphertext).digest()).slice(
+    0,
+    TAG_BYTES,
+  )
+}
+
+// One AES block, so no padding and no IV. ECB is safe only because the
+// plaintext is exactly one block and never repeats: a UUID per intent.
+function aes(keys: MemoKeys, plain: Uint8Array): Uint8Array {
+  const cipher = createCipheriv('aes-256-ecb', keys.cipher, null).setAutoPadding(false)
+  return new Uint8Array(Buffer.concat([cipher.update(plain), cipher.final()]))
+}
+
+function unaes(keys: MemoKeys, ciphertext: Uint8Array): Uint8Array {
+  const decipher = createDecipheriv('aes-256-ecb', keys.cipher, null).setAutoPadding(false)
+  return new Uint8Array(Buffer.concat([decipher.update(ciphertext), decipher.final()]))
 }
 
 // Encrypt an intent UUID into a bytes32 memo
@@ -57,7 +76,7 @@ export function encodeMemo(intentId: string, keys: MemoKeys): Hex {
     throw new TypeError(`not a UUID: ${intentId}`)
   }
   const plain = hexToBytes(`0x${intentId.replace(/-/g, '')}` as Hex)
-  const ciphertext = ecb(keys.cipher, { disablePadding: true }).encrypt(plain)
+  const ciphertext = aes(keys, plain)
   const memo = new Uint8Array(MEMO_BYTES)
   memo.set(ciphertext, 0)
   memo.set(tagFor(keys, ciphertext), UUID_BYTES)
@@ -85,7 +104,7 @@ export function decodeMemo(memo: Hex | null | undefined, keys: MemoKeys): string
   if (!equalConstantTime(raw.slice(UUID_BYTES), tagFor(keys, ciphertext))) {
     return null
   }
-  const plain = ecb(keys.cipher, { disablePadding: true }).decrypt(ciphertext)
+  const plain = unaes(keys, ciphertext)
   const hex = bytesToHex(plain).slice(2)
   return [
     hex.slice(0, 8),
@@ -96,16 +115,10 @@ export function decodeMemo(memo: Hex | null | undefined, keys: MemoKeys): string
   ].join('-')
 }
 
-// Comparing tags with === would leak the expected value one byte at a time
+// Comparing tags with === would leak the expected value one byte at a time.
+// `timingSafeEqual` throws on a length mismatch, which a hostile memo can cause
 function equalConstantTime(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) {
-    return false
-  }
-  let diff = 0
-  for (let i = 0; i < a.length; i++) {
-    diff |= (a[i] ?? 0) ^ (b[i] ?? 0)
-  }
-  return diff === 0
+  return a.length === b.length && timingSafeEqual(a, b)
 }
 
 // The all-zero memo, which TIP-20 treats as "no memo"

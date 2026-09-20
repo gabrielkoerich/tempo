@@ -96,8 +96,6 @@
     "packages/shared": {
       "name": "@acme/shared",
       "dependencies": {
-        "@noble/ciphers": "2.4.0",
-        "@noble/hashes": "^1.8.0",
         "viem": "^2.56.6",
       },
     },

@@ -41,9 +41,20 @@ describe('memo codec', () => {
   // already on chain stopped decoding. This pins the bytes.
   test('the format is stable across dependency upgrades', () => {
     const pinned = memoKeys('a-fixed-secret-for-the-test-vector')
-    expect(encodeMemo('3f2504e0-4f89-41d3-9a0c-0305e82c3301', pinned)).toBe(
-      '0x2dc23f00073e39707b9747e3cad71bf1cb4508abdd12cff63873a5dec8b1d2ef',
-    )
+    const vectors: Record<string, `0x${string}`> = {
+      '3f2504e0-4f89-41d3-9a0c-0305e82c3301':
+        '0x2dc23f00073e39707b9747e3cad71bf1cb4508abdd12cff63873a5dec8b1d2ef',
+      '00000000-0000-4000-8000-000000000000':
+        '0x23f23f60ea2b51b46d9a7753620755ba4ba464897823378de8c2aab055e7a365',
+      'ffffffff-ffff-4fff-bfff-ffffffffffff':
+        '0x46118c08517707f9b88507928c2b5bb2ed0ce8240677559154df6523b0068db9',
+    }
+    for (const [id, memo] of Object.entries(vectors)) {
+      expect(encodeMemo(id, pinned)).toBe(memo)
+      // These were written by @noble before the move to node:crypto. They still
+      // decode, which is what says memos already on chain are safe.
+      expect(decodeMemo(memo, pinned)).toBe(id)
+    }
   })
 
   test('rejects a secret too short to key two derivations', () => {

@@ -45,6 +45,18 @@ function sourceFiles(): string[] {
     .sort()
 }
 
+// Nothing to cover: a file of types, or a barrel of re-exports. Reporting 0%
+// for these reads as untested when there is no code to run.
+function hasRuntimeCode(path: string): boolean {
+  return readFileSync(path, 'utf8')
+    .split('\n')
+    .some(
+      (line) =>
+        /^\s*(export\s+)?(async\s+)?(function|class|let|var)\s/.test(line) ||
+        /^\s*(export\s+)?const\s+\w+\s*[:=]/.test(line),
+    )
+}
+
 const covered = parseLcov(readFileSync(lcovPath, 'utf8'))
 const rows: { path: string; funcs: string; lines: string; counts: Counts }[] = []
 const total: Counts = { lines: 0, hitLines: 0, funcs: 0, hitFuncs: 0 }
@@ -54,6 +66,15 @@ function pct(hit: number, found: number): string {
 }
 
 for (const path of sourceFiles()) {
+  if (!covered.has(path) && !hasRuntimeCode(path)) {
+    rows.push({
+      path,
+      funcs: '—',
+      lines: '—',
+      counts: { lines: 0, hitLines: 0, funcs: 0, hitFuncs: 0 },
+    })
+    continue
+  }
   const counts = covered.get(path) ?? { lines: 0, hitLines: 0, funcs: 0, hitFuncs: 0 }
   total.lines += counts.lines
   total.hitLines += counts.hitLines
@@ -72,7 +93,7 @@ const rule = `${'-'.repeat(width)}|--------|--------|-------`
 console.log(`${'File'.padEnd(width)}| % Func | % Line | loaded`)
 console.log(rule)
 for (const row of rows) {
-  const loaded = covered.has(row.path) ? 'yes' : 'no'
+  const loaded = covered.has(row.path) ? 'yes' : row.funcs === '—' ? 'n/a' : 'no'
   console.log(
     `${row.path.padEnd(width)}|${row.funcs.padStart(7)} |${row.lines.padStart(7)} | ${loaded}`,
   )
@@ -85,7 +106,8 @@ console.log(
 // An untested file has no instrumented lines, so it cannot pull the percentage
 // down. Counting its physical lines is rough but it stops the total flattering
 // a codebase half of which no test ever loads.
-const untested = rows.filter((row) => !covered.has(row.path))
+const untested = rows.filter((row) => !covered.has(row.path) && row.funcs !== '—')
+const typesOnly = rows.filter((row) => row.funcs === '—').length
 const untestedLines = untested.reduce(
   (sum, row) => sum + readFileSync(row.path, 'utf8').split('\n').length,
   0,
@@ -94,7 +116,8 @@ console.log(
   `${'All source'.padEnd(width)}|        |${pct(total.hitLines, total.lines + untestedLines).padStart(7)} |`,
 )
 console.log(
-  `\n${rows.length} source files. ${untested.length} never loaded by this run, ~${untestedLines} lines.`,
+  `\n${rows.length} source files, ${typesOnly} with no runtime code.` +
+    ` ${untested.length} never loaded by this run, ~${untestedLines} lines.`,
 )
 console.log(
   'Loaded means imported by a test in this process. A file served by the api,' +

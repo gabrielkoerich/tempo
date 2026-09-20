@@ -94,7 +94,7 @@ So the browser has one network peer for everything it fetches. That buys one pla
 
 It costs us the send path, and it makes us responsible for who may use the node we pay for. `/rpc` takes an allowlist, deliberately narrow and extended as features land, and two access checks described below.
 
-A wallet signs and submits through its own provider, so the relay sees a send only as an already-signed envelope. It reads the sender out of that envelope to catch a redemption funded from the wrong wallet, and forwards. It records nothing: the indexer is what makes a send reconcilable, because it sees the transaction whether or not the browser survived.
+A wallet signs and submits through its own provider, so a user's send does not pass through here at all. The envelope check below is written and does not fire, which the `submissions` measurement proved. It records nothing: the indexer is what makes a send reconcilable, because it sees the transaction whether or not the browser survived.
 
 **It never recorded a user send, and the table is gone.** `submissions` held no rows against seven transfers on chain. The hook was correct and fired on both broadcast methods; nothing reached it, because a wallet signs and submits through its own provider. That is ordinary EIP-1193: the wallet is the provider for writes, and our transport serves the reads the app makes itself.
 
@@ -474,11 +474,15 @@ Two of these reproduce defects that actually happened. Both are covered by tests
 
 A memo is an idempotency key, not an authorization. Nothing stops a wallet signing the same `transferWithMemo` again, and the second transfer is as real as the first: the tokens have left the user and are sitting with the issuer.
 
-Only the first arrival settles the intent. `detectTransfers` updates on `status = 'awaiting_transfer'`, so the second update matches nothing and the tokens are held against a redemption that is already paid.
+**Paying twice is already impossible.** `detectTransfers` updates `where id = ? and status = 'awaiting_transfer'`, a compare and set in one statement. The second arrival matches zero rows, so no burn and no payout follow it. Two workers racing the same arrival hit the same wall.
 
-The wrong-wallet check cannot see this, because the sender is the right one. It needed its own check, comparing every arrival against the transaction hash that actually settled the intent.
+What is left is narrower: the surplus sits at the issuer owned by nobody in the ledger. The intent it names is paid, no new intent exists, so it is not a customer claim, not revenue, and not backing anything.
 
-Neither case can be fixed automatically. A chain transfer cannot be reversed, so both end with a human deciding whose money it is.
+The wrong-wallet check cannot see it, because the sender is the right one. It needed its own check, comparing every arrival against the transaction hash that actually settled the intent.
+
+**The two cases are not equally hard.** Overfunded joins on `fromAddress = offramps.senderAddress`, so by construction the surplus came from the wallet that owns the intent. There is nothing to decide: it goes back to that address. Misdirected is the opposite, a stranger's wallet carrying our memo, and that one is a judgement call.
+
+So the automatic answer is a return, not a reversal. A chain transfer cannot be undone, but the issuer holds the tokens and can send them back. Returning needs the same machinery a redemption already has, because it is the same problem: a row per surplus arrival keyed on its transaction hash so it cannot be returned twice, a committed deadline so an unobserved send stays decidable, and a retry cap. That is why it is not a few lines, and why it is in the plan rather than in the code.
 
 ## Failure injection
 
@@ -758,7 +762,7 @@ The exception is deliberate. The signed-out page quotes what a first mint costs,
 
 **Cost:** `APP_ORIGIN` became a list. The app answers on two origins locally, over plain http and TLS, and a single-valued check would have refused one of them. CORS never exposed this because it is not consulted for same-origin requests.
 
-### The wrong wallet is caught three times
+### The wrong wallet is caught twice, not three times
 
 A redemption is identified by a memo, and a memo is public once it lands on chain. So the question is not whether someone can copy one, it is what happens when they do.
 
@@ -768,7 +772,7 @@ The check runs in three places, and they are not redundant.
 
 **At the quote.** The instructions carry `from` alongside `to` and the memo. The client shows which wallet must send and refuses to sign with another. This is the only layer that costs nothing when it fires.
 
-**Before broadcast.** The relay deserializes the signed transaction, reads the sender out of the envelope, decodes any `transferWithMemo` aimed at AcmeUSD, and refuses the request if the sender does not own that intent. The error names the wallet that must send.
+**Before broadcast, in theory.** The relay deserializes the signed transaction, reads the sender out of the envelope, decodes any `transferWithMemo` aimed at AcmeUSD, and refuses if the sender does not own that intent. It has never fired: a wallet is its own EIP-1193 provider for writes, so the transaction never reaches us. The code is correct and unreachable, which is worth knowing before anyone counts it as a control.
 
 **At settlement.** The worker joins the incoming transfer against the pinned address. Anything else is recorded and surfaced, never burned and never paid.
 

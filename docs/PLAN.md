@@ -212,6 +212,11 @@ deployed app. Both found things reading the code had not.
 - [x] Rate limiter into Postgres, so every api machine shares one count. It was
       a per-process `Map`, exact on one machine and doubling when the standby
       autostarts, which load is what triggers
+- [ ] Return an overfunded redemption automatically. The owner is unambiguous
+      (`fromAddress = senderAddress`), so it needs a row per surplus arrival
+      keyed on its tx hash, a committed deadline and a retry cap: the same
+      machinery a redemption has. Misdirected stays manual, the owner is not
+      knowable
 - [ ] Admin audit log. Nothing records which admin read what
 - [ ] Worker runs the reconciler periodically; needs `reconcile` and
       `liabilities` lifted into a shared package first

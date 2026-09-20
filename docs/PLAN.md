@@ -216,6 +216,9 @@ deployed app. Both found things reading the code had not.
 - [ ] Worker runs the reconciler periodically; needs `reconcile` and
       `liabilities` lifted into a shared package first
 - [ ] Worker re-seeds pools as validator preferences shift
+- [ ] Split `reconcile` (complexity 21) and `bootstrap` (33). Both are sequences
+      of independent steps, so the lint rule is overridden for the CLI rather
+      than refactoring the code that grants roles and seeds pools
 - [ ] Advisory lock around the indexer sweep, before a second worker exists.
       `SKIP LOCKED` already makes the queue safe for two, but `catchUp` and
       `audit` have no cross-process guard, and `ingest` deletes and reinserts a

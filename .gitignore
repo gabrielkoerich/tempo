@@ -1,11 +1,10 @@
-node_modules/
-dist/
+!.env.example
 *.tsbuildinfo
+.DS_Store
+.claude/
 .env
 .env.*
-!.env.example
-.DS_Store
-
-# The take-home brief, kept locally but not published
-docs/assignment.md
+dist/
 docs/VIDEO.md
+docs/assignment.md
+node_modules/

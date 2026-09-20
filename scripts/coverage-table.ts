@@ -1,7 +1,12 @@
 // Coverage over every source file, not only the ones a test happened to load.
 //
 // `bun test --coverage` reports a file only if some test imported it, so
-// anything with no tests at all is absent and the total reads high.
+// anything absent reads as zero and the total looks better than it is.
+//
+// "loaded" is what this can actually see, not "tested". The api is started as
+// a separate process for the HTTP suites, so files it serves are exercised
+// without ever being imported here: `onramp.ts` answers four requests in
+// `contract.test.ts` and still reports nothing.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
@@ -64,12 +69,12 @@ for (const path of sourceFiles()) {
 
 const width = Math.max(...rows.map((row) => row.path.length), 10)
 const rule = `${'-'.repeat(width)}|--------|--------|-------`
-console.log(`${'File'.padEnd(width)}| % Func | % Line | tested`)
+console.log(`${'File'.padEnd(width)}| % Func | % Line | loaded`)
 console.log(rule)
 for (const row of rows) {
-  const tested = covered.has(row.path) ? 'yes' : 'NO'
+  const loaded = covered.has(row.path) ? 'yes' : 'no'
   console.log(
-    `${row.path.padEnd(width)}|${row.funcs.padStart(7)} |${row.lines.padStart(7)} | ${tested}`,
+    `${row.path.padEnd(width)}|${row.funcs.padStart(7)} |${row.lines.padStart(7)} | ${loaded}`,
   )
 }
 console.log(rule)
@@ -89,5 +94,9 @@ console.log(
   `${'All source'.padEnd(width)}|        |${pct(total.hitLines, total.lines + untestedLines).padStart(7)} |`,
 )
 console.log(
-  `\n${rows.length} source files. ${untested.length} are never loaded by a test, ~${untestedLines} lines.`,
+  `\n${rows.length} source files. ${untested.length} never loaded by this run, ~${untestedLines} lines.`,
+)
+console.log(
+  'Loaded means imported by a test in this process. A file served by the api,' +
+    '\nwhich the HTTP suites start separately, is exercised without being loaded.',
 )

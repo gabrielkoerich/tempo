@@ -14,6 +14,16 @@ import type { CreateOnrampRequest, PaymentMethodsResponse } from '@acme/shared/c
 
 const api = process.env.TEST_API_URL ?? 'http://localhost:8787'
 
+// Its own client ip, so a suite that exhausts a limit on purpose does not spend
+// another suite's budget. The limiter keys on x-forwarded-for, and shadowing
+// fetch here covers every call in the file.
+const CLIENT_IP = '10.9.0.1'
+const fetch = (input: string | URL | Request, init: RequestInit = {}) =>
+  globalThis.fetch(input, {
+    ...init,
+    headers: { ...(init.headers as Record<string, string>), 'x-forwarded-for': CLIENT_IP },
+  })
+
 const describeIfApi = process.env.SKIP_SIWE ? describe.skip : describe
 
 describeIfApi('the shape the client sends', () => {

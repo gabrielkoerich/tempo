@@ -103,9 +103,9 @@ jobs:
       - name: Coverage
         if: always()
         run: |
-          bun test --coverage --coverage-reporter=text --coverage-reporter=lcov \
-            --coverage-dir=coverage > coverage.txt 2>&1 || true
-          sed -n '/^-\{10,\}/,$p' coverage.txt | head -60 > coverage-table.txt
+          bun test --coverage --coverage-reporter=lcov --coverage-dir=coverage \
+            > /dev/null 2>&1 || true
+          bun scripts/coverage-table.ts coverage/lcov.info > coverage-table.txt
           cat coverage-table.txt
 
       - name: Upload coverage

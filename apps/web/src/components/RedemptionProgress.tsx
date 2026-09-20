@@ -70,6 +70,11 @@ export function RedemptionProgress({
   )
   const yours = YOURS.includes(offramp.status)
 
+  // Their move, and only while nothing is already on its way. The status lags
+  // the chain, so neither signal alone is enough: the hash is null until the
+  // worker indexes the transfer, and the flag is gone after a reload.
+  const awaitingThem = yours && !funded && !offramp.depositTxHash
+
   return (
     <>
       <h1 className="title">{done ? 'Cashed out' : yours ? 'One step left' : 'Cashing out'}</h1>
@@ -101,12 +106,7 @@ export function RedemptionProgress({
         <Step doing="Releasing payment" did="Payment released" done={done} active={working === 2} />
       </ol>
 
-      {/* `funded` is this component's own mutation state, so navigating away and
-          back loses it and the button returns while the status still lags.
-          `depositTxHash` is the durable answer, and matches what the server
-          refuses on. Both, because the hash is null in the window between
-          signing and the worker indexing it. */}
-      {yours && onFund && !funded && !offramp.depositTxHash && (
+      {awaitingThem && onFund && (
         <>
           <p className="hint">
             Nothing has been sent yet, and nothing has been charged. This quote is good until{' '}

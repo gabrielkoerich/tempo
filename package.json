@@ -29,7 +29,7 @@
   "dependencies": {
     "@acme/db": "workspace:*",
     "@acme/shared": "workspace:*",
-    "ox": "^0.14.44",
+    "ox": "^1.7.5",
     "viem": "^2.56.6",
     "drizzle-orm": "^0.45.2",
     "postgres": "^3.4.9"

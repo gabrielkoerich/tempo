@@ -10,7 +10,7 @@
     "@acme/ledger": "workspace:*",
     "@acme/shared": "workspace:*",
     "commander": "^15.0.0",
-    "ox": "^0.14.44",
+    "ox": "^1.7.5",
     "viem": "^2.56.6"
   }
 }

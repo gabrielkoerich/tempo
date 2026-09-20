@@ -30,11 +30,15 @@ export function useSignIn(): SignInState {
   const authenticate = useMutation({
     mutationFn: async (input: { address: `0x${string}`; chainId: number }) => {
       await signIn(input.address, input.chainId, (message) =>
-        signMessage.signMessageAsync({ message, account: input.address }),
+        // A closed wallet window can leave the signature request unanswered
+        // rather than rejected, and a mutation that never settles leaves the
+        // button reading "Signing in…" with no error and no way back.
+        awaitSignature(signMessage.signMessageAsync({ message, account: input.address })),
       )
     },
     onSuccess: () => queryClient.invalidateQueries(),
-    onError: (cause) => setError((cause as Error).message),
+    // Same treatment as a connect failure: a cancelled dialog is not a stack trace
+    onError: (cause) => setError(friendly((cause as Error).message)),
   })
 
   const start = () => {
@@ -79,6 +83,50 @@ export function useSignIn(): SignInState {
   }
 }
 
+// Long enough for someone to find the passkey prompt and use it, short enough
+// that a lost request does not strand the button.
+const SIGNATURE_TIMEOUT_MS = 90_000
+
+export const POPUP_BLOCKED =
+  'Your browser blocked the wallet window. Allow popups for this site and try again.'
+
+// Waiting for a signature, with the two ways it never arrives.
+//
+// Connecting opens a popup and spends the click. The signature needs a second
+// one, no longer inside a user gesture, so a blocker can refuse it. The SDK
+// throws `Failed to open popup` from its own polling loop rather than from the
+// promise we await, so that await never settles and the button reads
+// "Signing in…" with nothing to act on. Listening for the rejection turns a
+// dead button into a sentence naming what to allow.
+export function awaitSignature<T>(
+  promise: Promise<T>,
+  options: { ms?: number; target?: EventTarget | undefined } = {},
+): Promise<T> {
+  const ms = options.ms ?? SIGNATURE_TIMEOUT_MS
+  const target = options.target ?? (typeof window === 'undefined' ? undefined : window)
+
+  return new Promise<T>((resolve, reject) => {
+    const onBlocked = (event: Event) => {
+      const reason = (event as PromiseRejectionEvent).reason
+      if (/popup/i.test(String(reason?.message ?? reason))) {
+        event.preventDefault()
+        reject(new Error(POPUP_BLOCKED))
+      }
+    }
+    target?.addEventListener('unhandledrejection', onBlocked)
+
+    const timer = setTimeout(
+      () => reject(new Error('The wallet did not answer. Try signing in again.')),
+      ms,
+    )
+
+    promise.then(resolve, reject).finally(() => {
+      clearTimeout(timer)
+      target?.removeEventListener('unhandledrejection', onBlocked)
+    })
+  })
+}
+
 // Wallet errors are written for developers. Closing a dialog is not a failure
 // worth a stack trace, so say what happened in the user's terms.
 function friendly(message: string): string {
@@ -86,7 +134,7 @@ function friendly(message: string): string {
     return 'Sign-in was cancelled.'
   }
   if (/popup/i.test(message)) {
-    return 'Your browser blocked the wallet window. Allow popups for this site and try again.'
+    return POPUP_BLOCKED
   }
   return message
 }

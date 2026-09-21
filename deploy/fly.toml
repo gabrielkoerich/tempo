@@ -58,6 +58,8 @@ primary_region = "iad"
   PORT = "8787"
   # Where nginx forwards /api. Fly resolves this over private networking.
   API_UPSTREAM = "api.process.acme-usd.internal:8787"
+  # Demo only, remove to run for real
+  ADMIN_OPEN = "true"
 
 # Secrets, set with `fly secrets set`, never in this file:
 #   DATABASE_URL           postgres://…@acme-usd-db.internal:5432/acme

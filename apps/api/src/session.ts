@@ -33,11 +33,14 @@ export function createViewer({
   kv,
   getSession,
   adminAddresses,
+  adminOpen = false,
   idleMs = IDLE_MS,
 }: {
   kv: SessionStore
   getSession: (request: Request) => Promise<{ address?: string } | undefined>
   adminAddresses: readonly string[]
+  // Demo only, the admin page reports the reserve and every balance
+  adminOpen?: boolean | undefined
   idleMs?: number | undefined
 }): Viewer {
   async function currentAddress(request: Request): Promise<Address_ | null> {
@@ -108,7 +111,7 @@ export function createViewer({
     if (!address) {
       return { error: 'not signed in', status: 401 }
     }
-    if (!adminAddresses.includes(address.toLowerCase())) {
+    if (!adminOpen && !adminAddresses.includes(address.toLowerCase())) {
       return { error: 'not an admin', status: 403 }
     }
     return { address }

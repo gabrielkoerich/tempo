@@ -184,6 +184,40 @@ describe('the admin pages', () => {
     })
   })
 
+  test('the open switch admits any signed-in wallet, and still refuses nobody', async () => {
+    const open = createViewer({
+      kv: fakeStore(),
+      getSession: async () => ({ address: ALICE }),
+      adminAddresses: [],
+      adminOpen: true,
+    })
+    expect('address' in (await open.requireAdmin(request('http://x/a')))).toBe(true)
+
+    // Signed out is still signed out
+    const anonymous = createViewer({
+      kv: fakeStore(),
+      getSession: async () => undefined,
+      adminAddresses: [],
+      adminOpen: true,
+    })
+    expect(await anonymous.requireAdmin(request('http://x/a'))).toEqual({
+      error: 'not signed in',
+      status: 401,
+    })
+  })
+
+  test('the switch is off unless it is asked for', async () => {
+    const closed = createViewer({
+      kv: fakeStore(),
+      getSession: async () => ({ address: ALICE }),
+      adminAddresses: [],
+    })
+    expect(await closed.requireAdmin(request('http://x/a'))).toEqual({
+      error: 'not an admin',
+      status: 403,
+    })
+  })
+
   test('admit an admin whatever case the list is written in', async () => {
     const viewer = createViewer({
       kv: fakeStore(),

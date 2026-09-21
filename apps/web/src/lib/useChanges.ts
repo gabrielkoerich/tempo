@@ -24,7 +24,7 @@ export function useChanges(address: string | undefined): void {
     }
 
     // withCredentials, or the session cookie does not travel and the stream
-    // answers 401
+    // answers 402
     const stream = new EventSource(`${apiUrl}/events`, { withCredentials: true })
 
     stream.onmessage = (event) => {

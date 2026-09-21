@@ -31,6 +31,9 @@ const allowedOrigins = (process.env.APP_ORIGIN ?? 'http://localhost:5173')
   .split(',')
   .map((entry) => entry.trim())
   .filter(Boolean)
+
+// Demo only, every signed-in wallet becomes an admin
+const adminOpen = process.env.ADMIN_OPEN === 'true'
 const appOrigin = allowedOrigins[0] ?? 'http://localhost:5173'
 const rpcUrl = process.env.TEMPO_RPC_URL ?? 'https://rpc.moderato.tempo.xyz'
 const adminAddresses = (process.env.ADMIN_ADDRESSES ?? '')
@@ -68,6 +71,7 @@ const app = createApp({
   appOrigin,
   allowedOrigins,
   adminAddresses,
+  adminOpen,
   rateLimitWindowMs: process.env.RATE_LIMIT_WINDOW_MS
     ? Number(process.env.RATE_LIMIT_WINDOW_MS)
     : undefined,
@@ -82,6 +86,10 @@ const app = createApp({
   issuerAddress: deployment.issuerAddress,
   memoKeys: memoKeys(requireMemoSecret()),
 })
+
+if (adminOpen) {
+  log.warn('ADMIN_OPEN is set; every signed-in wallet can read the reserve and every balance')
+}
 
 log.info(`api listening on :${port}`)
 log.info(`  wallet ${walletHost}`)

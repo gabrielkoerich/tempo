@@ -41,6 +41,8 @@ export type AppDeps = {
   // Tempo Wallet host, which also provides the OIDC issuer
   walletHost: string
   adminAddresses: readonly string[]
+  // See createViewer
+  adminOpen?: boolean | undefined
   // Shortened in development so a test that exhausts a limit does not fail
   // every test after it. Never set in production.
   rateLimitWindowMs?: number | undefined
@@ -143,6 +145,7 @@ export function createApp(deps: AppDeps): Hono {
     kv,
     getSession: (request) => auth.getSession(request as never),
     adminAddresses: deps.adminAddresses,
+    adminOpen: deps.adminOpen,
     idleMs: deps.sessionIdleMs,
   })
   const { currentAddress, readableAddress } = viewer
@@ -183,7 +186,7 @@ export function createApp(deps: AppDeps): Hono {
     }
 
     const user = await userByAddress(deps.db, address)
-    const isAdmin = deps.adminAddresses.includes(address.toLowerCase())
+    const isAdmin = deps.adminOpen || deps.adminAddresses.includes(address.toLowerCase())
     if (!user) {
       // The row is written when the session is issued, so reaching here means
       // a session outlived its user. Nothing to create on a read

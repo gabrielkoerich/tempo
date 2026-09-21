@@ -79,6 +79,7 @@ Copy `.env.example` to `.env` and fill it in. Nothing has a dangerous default: a
 | `ACME_USD_FROM_BLOCK` | worker, cli | `bun run acme token:create` |
 | `ISSUER_ADDRESS` | api | `bun run acme token:bootstrap` |
 | `ADMIN_ADDRESSES` | api | comma-separated wallets allowed on the admin page |
+| `ADMIN_OPEN` | api | `true` makes every signed-in wallet an admin. Demo only |
 
 `ADMIN_ADDRESSES` is easy to miss. It defaults to empty, which means nobody is an admin and `/admin/*` answers 403 to everyone, including you.
 

@@ -28,16 +28,16 @@ Fees collected are not profit. Users pay gas fees in AcmeUSD; ACME pays the netw
 
 ```text
 browser ──► web       nginx serves the app and proxies /api
-               │
-               ▼
-            api       the browser's only network peer
-               │      auth, the RPC relay, reads from Postgres
-               ▼
+   ▲           │
+   │           ▼
+   └─ SSE ── api       the browser's only network peer
+               │ ▲     auth, the RPC relay, reads from Postgres
+               ▼ │ NOTIFY
          postgres ◄── worker   watches the chain, mints, burns
 ```
 
 - **web** serves the built single-page app and proxies `/api` to the api service, so both share an origin.
-- **api** is the only thing the browser talks to. It handles sign-in, serves every read from Postgres, and relays chain traffic, so policy has one place to live. It holds no key at all and warns at boot if one reaches it.
+- **api** is the only thing the browser talks to. It handles sign-in, serves every read from Postgres, and relays chain traffic, so policy has one place to live. It holds no key at all and warns at boot if one reaches it. Reads are pulled, changes are pushed: the worker notifies Postgres, the api listens and streams an event naming what moved, and the browser refetches rather than polls. The event names what changed and carries no data, so nothing on the wire needs authorising.
 - **worker** does everything that touches money on chain. It holds a live websocket to Tempo, indexes AcmeUSD movements, mints settled onramps, and burns redemptions. It holds the issuer key and nothing else, and takes no public traffic.
 - **postgres** holds users, payment intents, the dollar reserve ledger, and indexed chain events. The indexed events are derived, so `bun run acme index:replay` can rebuild them from the chain at any time.
 - **cli** is the operator context. It is the only place all three keys legitimately meet, which is why it is separate from the running services.

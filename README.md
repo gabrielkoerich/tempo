@@ -1,5 +1,7 @@
 # AcmeUSD
 
+[![CI](https://github.com/gabrielkoerich/tempo/actions/workflows/ci.yml/badge.svg)](https://github.com/gabrielkoerich/tempo/actions/workflows/ci.yml)
+
 A stablecoin that ACME issues on Tempo. Users create a wallet with a passkey, buy AcmeUSD with dollars, send it to anyone, and redeem it back. Admins see what ACME owes.
 
 Dollar movement is simulated. Everything on chain is real, on Tempo Moderato testnet (chain 42431).

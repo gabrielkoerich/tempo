@@ -4,8 +4,8 @@ A stablecoin that ACME issues on Tempo. Users create a wallet with a passkey, bu
 
 Dollar movement is simulated. Everything on chain is real, on Tempo Moderato testnet (chain 42431).
 
-- **[docs/DESIGN.md](docs/DESIGN.md)** — why it is built this way. Platform facts measured rather than assumed, the failures that shaped the ordering, and the tradeoffs with their costs stated.
-- **[docs/PLAN.md](docs/PLAN.md)** — the working plan. What was decided and in what order, what is done, and what is deliberately not built.
+- **[docs/DESIGN.md](docs/DESIGN.md)** — why it is built this way. Platform facts, failures that shaped the ordering, and the tradeoffs with costs stated.
+- **[docs/PLAN.md](docs/PLAN.md)** — the working plan. What was decided and in what order, what is done, and what is decided not to built.
 
 ## What it does
 

@@ -1,0 +1,73 @@
+# The Fly system in deploy/fly*.toml, on our own VPS: `kamal setup` once, then `kamal deploy` ships every role
+# The host is derived from the service name, so every app gets its own subdomain with nothing to configure
+<% domain = ENV.fetch("APPS_DOMAIN", "162-35-16-194.sslip.io") %>
+<% host = "acme-usd.#{domain}" %>
+service: acme-usd
+image: gabrielkoerich/acme-usd
+
+servers:
+  web:
+    hosts: [100.81.98.106]
+    cmd: web-entrypoint
+    # nginx gets only what it needs, unlike Fly where every machine got every secret
+    env:
+      clear:
+        API_UPSTREAM: acme-usd-api:8787
+        NGINX_RESOLVER: 127.0.0.11
+  api:
+    hosts: [100.81.98.106]
+    cmd: bun run apps/api/src/index.ts
+    options:
+      network-alias: acme-usd-api
+    env:
+      clear:
+        APP_ORIGIN: https://<%= host %>
+        TEMPO_WALLET_HOST: https://wallet.tempo.xyz
+        TEMPO_RPC_URL: https://rpc.moderato.tempo.xyz
+        PORT: "8787"
+        # demo only, remove to run for real
+        ADMIN_OPEN: "true"
+      secret: [DATABASE_URL, MEMO_SECRET, ACME_USD_ADDRESS, ISSUER_ADDRESS, ADMIN_ADDRESSES]
+  worker:
+    hosts: [100.81.98.106]
+    cmd: bun run apps/worker/src/index.ts
+    # the only role holding the key that can mint
+    env:
+      clear:
+        TEMPO_RPC_URL: https://rpc.moderato.tempo.xyz
+      secret: [DATABASE_URL, MEMO_SECRET, ACME_USD_ADDRESS, ACME_USD_FROM_BLOCK, ISSUER_PRIVATE_KEY]
+
+primary_role: web
+
+proxy:
+  host: <%= host %>
+  ssl: true
+  app_port: 8080
+  healthcheck:
+    path: /
+
+registry:
+  server: ghcr.io
+  username: gabrielkoerich
+  password: [KAMAL_REGISTRY_PASSWORD]
+
+# the runtime stage carries bun and nginx, so every role runs from one image as on Fly
+builder:
+  arch: amd64
+
+ssh:
+  user: root
+
+accessories:
+  db:
+    image: postgres:18-alpine
+    host: 100.81.98.106
+    env:
+      clear:
+        POSTGRES_USER: acme
+        POSTGRES_DB: acme
+        PGDATA: /var/lib/postgresql/18/docker
+      secret: [POSTGRES_PASSWORD]
+    # no port, reachable only as acme-usd-db on the private network
+    directories:
+      - data:/var/lib/postgresql

@@ -87,3 +87,17 @@ Known gaps, in the order I would fix them.
 **Fee pool depletion.** Nothing watches the pools. If the AcmeUSD side empties, transfers stop being priceable and fail, which looks like an outage with no error to explain it.
 
 **A second worker.** Needs an advisory lock around the indexer sweep first, for the reason in [DESIGN.md](DESIGN.md#scaling-the-worker-needs-an-advisory-lock-first).
+
+## Self-hosted on the US VPS with Kamal
+
+The same three services also deploy to our own VPS with [Kamal](https://kamal-deploy.org), configured in `config/deploy.yml`. `just vps-setup` once, then `just vps-deploy` builds one image, migrates, and releases web, api and worker together. The app answers at `https://acme-usd.162-35-16-194.sslip.io`: the host is derived from the service name, and sslip.io resolves any name carrying an IP to that IP, so a new app needs no DNS work. Setting `APPS_DOMAIN` switches to an owned domain with one wildcard record.
+
+| Fly | Kamal |
+|---|---|
+| three apps, so secrets stay apart | three roles, each with only its own env. web holds no secret at all, which Fly could not do |
+| `acme-usd-db` machine with a volume | `db` accessory, `postgres:18-alpine`, no published port, reached as `acme-usd-db` |
+| `release_command` migrates first | `.kamal/hooks/pre-deploy` runs `db:migrate` with the new image before any role boots |
+| `api.process.acme-usd.internal` | the api role's network alias `acme-usd-api` on the Kamal network |
+| `flyctl secrets set` | `.kamal/secrets`, read from passbox at deploy time, nothing stored |
+
+Costs: backups, upgrades and the box itself are ours, the image goes through GHCR, and the VPS is on trial until 2026-11-01, so the deployment must stay movable. It is: point the hosts at another server and run `just vps-setup`.

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Migrate with the image being released, before any role boots on it, as Fly's release_command did
+set -e
+kamal app exec --roles=api --version="$KAMAL_VERSION" "bun run apps/cli/src/index.ts db:migrate"

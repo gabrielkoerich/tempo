@@ -98,3 +98,30 @@ prod-logs app="acme-usd-worker":
 # Reserve, supply, reconciler findings and indexer lag, read from the api
 metrics:
     flyctl ssh console --app acme-usd --process-group api -C "wget -qO- http://localhost:8787/metrics"
+
+# ------------------------------------------------------------------ vps ----
+# The same system on our own VPS with Kamal, config/deploy.yml. Secrets come from passbox
+
+# First time only: installs Docker on the box, starts Postgres, deploys every role
+vps-setup:
+    kamal setup
+
+# Build, migrate, and release web, api and worker in one go
+vps-deploy:
+    kamal deploy
+
+# Where it runs and what is live
+vps-status:
+    kamal details
+
+# Tail one role's logs: web, api or worker
+vps-logs role="worker":
+    kamal app logs --roles={{role}} -f
+
+# Reserve, supply, reconciler findings and indexer lag, read from the api
+vps-metrics:
+    kamal app exec --roles=api --reuse "wget -qO- http://localhost:8787/metrics"
+
+# Operator CLI against the VPS database, e.g. just vps-acme admin:reconcile
+vps-acme *args:
+    kamal app exec --roles=api --reuse "bun run apps/cli/src/index.ts {{args}}"

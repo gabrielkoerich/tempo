@@ -42,6 +42,8 @@ primary_role: web
 proxy:
   host: <%= host %>
   ssl: true
+  # replace the caller's X-Forwarded-For with the real address, the rate limiter keys on its first entry
+  forward_headers: false
   app_port: 8080
   healthcheck:
     path: /

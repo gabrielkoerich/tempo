@@ -30,6 +30,8 @@ function machine(scope: string, limit: number, windowMs = 60_000) {
   return app
 }
 
+// These cases run as on Fly, the only place fly-client-ip is trusted
+process.env.FLY_APP_NAME = 'acme-usd'
 const from = (ip: string) => ({ headers: { 'fly-client-ip': ip } })
 
 beforeEach(() => resetLimits(db))
@@ -164,5 +166,22 @@ describe('windows', () => {
 
     await app.request('/', from('10.10.10.10'))
     expect((await app.request('/', from('10.10.10.10'))).status).toBe(429)
+  })
+})
+
+describe('off Fly', () => {
+  test('ignores a fly-client-ip the caller made up', async () => {
+    const saved = process.env.FLY_APP_NAME
+    delete process.env.FLY_APP_NAME
+    try {
+      const app = machine('t-spoof', 1)
+      const forged = (ip: string) => ({
+        headers: { 'fly-client-ip': ip, 'x-forwarded-for': '9.9.9.9' },
+      })
+      expect((await app.request('/', forged('1.0.0.1'))).status).toBe(200)
+      expect((await app.request('/', forged('1.0.0.2'))).status).toBe(429)
+    } finally {
+      process.env.FLY_APP_NAME = saved
+    }
   })
 })

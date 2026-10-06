@@ -55,14 +55,16 @@ async function take(db: Database, key: string, limit: number, windowMs: number):
 // Who to count against.
 // The session when there is one, because a signed-in user is the thing being
 // limited and they may share an address with a household or an office. The
-// client IP otherwise, taken from Fly's header rather than a hop-by-hop one
-// that any caller can set.
+// client IP otherwise: Fly's header only on Fly, where its edge sets it, else the
+// first X-Forwarded-For entry, which Kamal's proxy rewrites with the real address.
 function keyFor(c: Context, scope: string): string {
   const session = c.req.header('cookie')?.match(/accounts_auth=([^;]+)/)?.[1]
   if (session) {
     return `${scope}:s:${session.slice(0, 32)}`
   }
-  const ip = c.req.header('fly-client-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
+  // off Fly nothing strips fly-client-ip, so trusting it would let a caller pick a fresh identity per request
+  const flyIp = process.env.FLY_APP_NAME ? c.req.header('fly-client-ip') : undefined
+  const ip = flyIp ?? c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
   return `${scope}:i:${ip ?? 'unknown'}`
 }
 

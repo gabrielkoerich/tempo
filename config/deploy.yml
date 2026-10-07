@@ -16,7 +16,8 @@ servers:
         NGINX_RESOLVER: 127.0.0.11
   api:
     hosts: [100.81.98.106]
-    cmd: bun run apps/api/src/index.ts
+    # migrate before serving, the first deploy has no env file yet for a pre-deploy hook to exec with
+    cmd: sh -c "bun run apps/cli/src/index.ts db:migrate && exec bun run apps/api/src/index.ts"
     options:
       network-alias: acme-usd-api
     env:

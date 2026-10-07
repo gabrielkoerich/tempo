@@ -96,7 +96,7 @@ The same three services also deploy to our own VPS with [Kamal](https://kamal-de
 |---|---|
 | three apps, so secrets stay apart | three roles, each with only its own env. web holds no secret at all, which Fly could not do |
 | `acme-usd-db` machine with a volume | `db` accessory, `postgres:18-alpine`, no published port, reached as `acme-usd-db` |
-| `release_command` migrates first | `.kamal/hooks/pre-deploy` runs `db:migrate` with the new image before any role boots |
+| `release_command` migrates first | the api role runs `db:migrate` before it starts serving, since a pre-deploy hook has no env file on the first deploy |
 | `api.process.acme-usd.internal` | the api role's network alias `acme-usd-api` on the Kamal network |
 | `flyctl secrets set` | `.kamal/secrets`, read from passbox on the Mac at deploy time and written by Kamal to root-only env files on the box. The DB password is made on the box by `just vps-setup` and never leaves it |
 

@@ -1,21 +1,23 @@
-# The Fly system in deploy/fly*.toml, on our own VPS: `kamal setup` once, then `kamal deploy` ships every role
+# The whole system on our own VPS: `just vps-setup` once, then `kamal deploy` ships every role
 # The host is derived from the service name, so every app gets its own subdomain with nothing to configure
 <% domain = ENV.fetch("APPS_DOMAIN", "162-35-16-194.sslip.io") %>
 <% host = "acme-usd.#{domain}" %>
+<%# the tailnet address from the Mac, CI sets VPS_HOST to the public one %>
+<% vps = ENV.fetch("VPS_HOST", "100.81.98.106") %>
 service: acme-usd
 image: gabrielkoerich/acme-usd
 
 servers:
   web:
-    hosts: [100.81.98.106]
+    hosts: [<%= vps %>]
     cmd: web-entrypoint
-    # nginx gets only what it needs, unlike Fly where every machine got every secret
+    # nginx gets only what it needs and holds no secret
     env:
       clear:
         API_UPSTREAM: acme-usd-api:8787
         NGINX_RESOLVER: 127.0.0.11
   api:
-    hosts: [100.81.98.106]
+    hosts: [<%= vps %>]
     # migrate before serving, the first deploy has no env file yet for a pre-deploy hook to exec with
     cmd: sh -c "bun run apps/cli/src/index.ts db:migrate && exec bun run apps/api/src/index.ts"
     options:
@@ -30,7 +32,7 @@ servers:
         ADMIN_OPEN: "true"
       secret: [DATABASE_URL, MEMO_SECRET, ACME_USD_ADDRESS, ISSUER_ADDRESS, ADMIN_ADDRESSES]
   worker:
-    hosts: [100.81.98.106]
+    hosts: [<%= vps %>]
     cmd: bun run apps/worker/src/index.ts
     # the only role holding the key that can mint
     env:
@@ -54,7 +56,7 @@ registry:
   username: gabrielkoerich
   password: [KAMAL_REGISTRY_PASSWORD]
 
-# the runtime stage carries bun and nginx, so every role runs from one image as on Fly
+# the runtime stage carries bun and nginx, so every role runs from one image
 builder:
   arch: amd64
 
@@ -64,7 +66,7 @@ ssh:
 accessories:
   db:
     image: postgres:18-alpine
-    host: 100.81.98.106
+    host: <%= vps %>
     env:
       clear:
         POSTGRES_USER: acme

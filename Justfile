@@ -72,11 +72,7 @@ reconcile:
 
 # --------------------------------------------------------------- deploy ----
 
-# Release the database app. Setup only; no code deploy ever touches it
-deploy-db:
-    flyctl deploy --config deploy/fly.postgres.toml --app acme-usd-db
-
-# Release web, api and worker without pushing. CI does this on push to master
+# Run the CI deploy to the VPS without pushing. CI does this on push to master
 deploy:
     gh workflow run CI --repo gabrielkoerich/tempo
     @echo "started; follow it with: just deploy-watch"
@@ -85,22 +81,8 @@ deploy:
 deploy-watch:
     gh run watch $(gh run list --workflow CI --limit 1 --json databaseId -q '.[0].databaseId') --exit-status
 
-# What the deployed system thinks of itself
-status:
-    @flyctl status --app acme-usd
-    @flyctl status --app acme-usd-worker
-    @flyctl status --app acme-usd-db
-
-# Tail logs from a deployed app
-prod-logs app="acme-usd-worker":
-    flyctl logs --app {{app}}
-
-# Reserve, supply, reconciler findings and indexer lag, read from the api
-metrics:
-    flyctl ssh console --app acme-usd --process-group api -C "wget -qO- http://localhost:8787/metrics"
-
 # ------------------------------------------------------------------ vps ----
-# The same system on our own VPS with Kamal, config/deploy.yml. Secrets come from passbox
+# Kamal on our own VPS, config/deploy.yml. From the Mac secrets come from passbox, CI passes them as env
 
 # First time only: installs Docker on the box, starts Postgres, deploys every role
 vps-setup:

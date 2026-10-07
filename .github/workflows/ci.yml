@@ -177,15 +177,9 @@ jobs:
     # Kamal on the US VPS, the same command the Mac runs. config/deploy.yml
     # takes the host from VPS_HOST and .kamal/secrets reads every value from
     # env first, so nothing here differs from a local deploy but the source.
+    # Secrets go only to the steps that run Kamal, never to the third-party actions
     env:
       VPS_HOST: ${{ vars.VPS_HOST }}
-      KAMAL_REGISTRY_PASSWORD: ${{ secrets.KAMAL_REGISTRY_PASSWORD }}
-      MEMO_SECRET: ${{ secrets.MEMO_SECRET }}
-      ISSUER_PRIVATE_KEY: ${{ secrets.ISSUER_PRIVATE_KEY }}
-      ACME_USD_ADDRESS: ${{ secrets.ACME_USD_ADDRESS }}
-      ACME_USD_FROM_BLOCK: ${{ secrets.ACME_USD_FROM_BLOCK }}
-      ISSUER_ADDRESS: ${{ secrets.ISSUER_ADDRESS }}
-      ADMIN_ADDRESSES: ${{ secrets.ADMIN_ADDRESSES }}
     steps:
       - uses: actions/checkout@v7
 
@@ -199,6 +193,13 @@ jobs:
             ACME_USD_ADDRESS ACME_USD_FROM_BLOCK ISSUER_ADDRESS
           VPS_KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KAMAL_REGISTRY_PASSWORD: ${{ secrets.KAMAL_REGISTRY_PASSWORD }}
+          MEMO_SECRET: ${{ secrets.MEMO_SECRET }}
+          ADMIN_ADDRESSES: ${{ secrets.ADMIN_ADDRESSES }}
+          ISSUER_PRIVATE_KEY: ${{ secrets.ISSUER_PRIVATE_KEY }}
+          ACME_USD_ADDRESS: ${{ secrets.ACME_USD_ADDRESS }}
+          ACME_USD_FROM_BLOCK: ${{ secrets.ACME_USD_FROM_BLOCK }}
+          ISSUER_ADDRESS: ${{ secrets.ISSUER_ADDRESS }}
         run: |
           missing=
           for name in $REQUIRED; do
@@ -209,6 +210,18 @@ jobs:
             exit 1
           fi
 
+      # Pinned to a commit, a tag can be moved to code that reads what this job holds
+      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+        with:
+          ruby-version: '3.4'
+
+      - name: Install Kamal
+        run: gem install kamal -v 2.12.0 --no-document
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # Loaded after the third-party actions so none of them runs with the key in the agent.
       # The host key is pinned from a repository variable rather than scanned
       # here, so a box answering on that address with another key is refused.
       - name: Load the deploy key
@@ -222,19 +235,17 @@ jobs:
           printf '%s\n' "$VPS_SSH_KEY" | ssh-add -
           echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >> "$GITHUB_ENV"
 
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: '3.4'
-
-      - name: Install Kamal
-        run: gem install kamal -v 2.12.0 --no-document
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
       # Builds one image, pushes it to GHCR, then boots web, api and worker on
       # it. The api migrates before it serves, see config/deploy.yml.
       - name: Release web, api and worker
+        env:
+          KAMAL_REGISTRY_PASSWORD: ${{ secrets.KAMAL_REGISTRY_PASSWORD }}
+          MEMO_SECRET: ${{ secrets.MEMO_SECRET }}
+          ISSUER_PRIVATE_KEY: ${{ secrets.ISSUER_PRIVATE_KEY }}
+          ACME_USD_ADDRESS: ${{ secrets.ACME_USD_ADDRESS }}
+          ACME_USD_FROM_BLOCK: ${{ secrets.ACME_USD_FROM_BLOCK }}
+          ISSUER_ADDRESS: ${{ secrets.ISSUER_ADDRESS }}
+          ADMIN_ADDRESSES: ${{ secrets.ADMIN_ADDRESSES }}
         run: kamal deploy
 
       # Fails the deploy on a critical finding, for example supply that no
@@ -245,4 +256,12 @@ jobs:
       # still exits non-zero for cron and for an operator running it by hand.
       - name: Reconcile the ledger
         continue-on-error: true
+        env:
+          KAMAL_REGISTRY_PASSWORD: ${{ secrets.KAMAL_REGISTRY_PASSWORD }}
+          MEMO_SECRET: ${{ secrets.MEMO_SECRET }}
+          ISSUER_PRIVATE_KEY: ${{ secrets.ISSUER_PRIVATE_KEY }}
+          ACME_USD_ADDRESS: ${{ secrets.ACME_USD_ADDRESS }}
+          ACME_USD_FROM_BLOCK: ${{ secrets.ACME_USD_FROM_BLOCK }}
+          ISSUER_ADDRESS: ${{ secrets.ISSUER_ADDRESS }}
+          ADMIN_ADDRESSES: ${{ secrets.ADMIN_ADDRESSES }}
         run: kamal app exec --roles=api --reuse "bun run apps/cli/src/index.ts admin:reconcile"

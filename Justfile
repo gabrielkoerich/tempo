@@ -104,6 +104,8 @@ metrics:
 
 # First time only: installs Docker on the box, starts Postgres, deploys every role
 vps-setup:
+    # the DB password is made on the box once and never leaves it, deploys read it back over ssh
+    ssh root@100.81.98.106 'f=/root/.config/acme-usd/postgres_password; [ -s $f ] || (umask 077; mkdir -p ${f%/*}; openssl rand -hex 24 > $f)'
     kamal setup
 
 # Build, migrate, and release web, api and worker in one go

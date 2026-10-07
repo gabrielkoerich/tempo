@@ -98,6 +98,6 @@ The same three services also deploy to our own VPS with [Kamal](https://kamal-de
 | `acme-usd-db` machine with a volume | `db` accessory, `postgres:18-alpine`, no published port, reached as `acme-usd-db` |
 | `release_command` migrates first | `.kamal/hooks/pre-deploy` runs `db:migrate` with the new image before any role boots |
 | `api.process.acme-usd.internal` | the api role's network alias `acme-usd-api` on the Kamal network |
-| `flyctl secrets set` | `.kamal/secrets`, read from passbox at deploy time, nothing stored |
+| `flyctl secrets set` | `.kamal/secrets`, read from passbox on the Mac at deploy time and written by Kamal to root-only env files on the box. The DB password is made on the box by `just vps-setup` and never leaves it |
 
 Costs: backups, upgrades and the box itself are ours, the image goes through GHCR, and the VPS is on trial until 2026-11-01, so the deployment must stay movable. It is: point the hosts at another server and run `just vps-setup`.

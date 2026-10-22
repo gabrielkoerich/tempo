@@ -17,7 +17,7 @@ Kamal on the US VPS, configured in `config/deploy.yml`. One image runs as three 
 | `VPS_HOST` | variable | the workflow | the VPS public IP, `162.35.16.194` |
 | `VPS_KNOWN_HOSTS` | variable | the workflow | the box's ed25519 host key, pinned so another box on that IP is refused |
 | `VPS_SSH_KEY` | secret | the workflow | a deploy key in root's `authorized_keys` on the box |
-| `KAMAL_REGISTRY_PASSWORD` | secret | the workflow | a classic token with `write:packages`, `github/ghcr-token` in passbox |
+| `KAMAL_REGISTRY_PASSWORD` | secret | the workflow | a classic token with `write:packages`, `github/ghcr-write-token` in passbox |
 | `MEMO_SECRET` | secret | api and worker | `bun run acme admin:keys` |
 | `ACME_USD_ADDRESS` | secret | api and worker | `bun run acme token:create` |
 | `ACME_USD_FROM_BLOCK` | secret | worker | `bun run acme token:create` |

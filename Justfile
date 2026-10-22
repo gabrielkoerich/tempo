@@ -72,11 +72,7 @@ reconcile:
 
 # --------------------------------------------------------------- deploy ----
 
-# Release the database app. Setup only; no code deploy ever touches it
-deploy-db:
-    flyctl deploy --config deploy/fly.postgres.toml --app acme-usd-db
-
-# Release web, api and worker without pushing. CI does this on push to master
+# Run the CI deploy to the VPS without pushing. CI does this on push to master
 deploy:
     gh workflow run CI --repo gabrielkoerich/tempo
     @echo "started; follow it with: just deploy-watch"
@@ -85,16 +81,31 @@ deploy:
 deploy-watch:
     gh run watch $(gh run list --workflow CI --limit 1 --json databaseId -q '.[0].databaseId') --exit-status
 
-# What the deployed system thinks of itself
-status:
-    @flyctl status --app acme-usd
-    @flyctl status --app acme-usd-worker
-    @flyctl status --app acme-usd-db
+# ------------------------------------------------------------------ vps ----
+# Kamal on our own VPS, config/deploy.yml. From the Mac secrets come from passbox, CI passes them as env
 
-# Tail logs from a deployed app
-prod-logs app="acme-usd-worker":
-    flyctl logs --app {{app}}
+# First time only: installs Docker on the box, starts Postgres, deploys every role
+vps-setup:
+    # the DB password is made on the box once and never leaves it, deploys read it back over ssh
+    ssh root@100.81.98.106 'f=/root/.config/acme-usd/postgres_password; [ -s $f ] || (umask 077; mkdir -p ${f%/*}; openssl rand -hex 24 > $f)'
+    kamal setup
+
+# Build, migrate, and release web, api and worker in one go
+vps-deploy:
+    kamal deploy
+
+# Where it runs and what is live
+vps-status:
+    kamal details
+
+# Tail one role's logs: web, api or worker
+vps-logs role="worker":
+    kamal app logs --roles={{role}} -f
 
 # Reserve, supply, reconciler findings and indexer lag, read from the api
-metrics:
-    flyctl ssh console --app acme-usd --process-group api -C "wget -qO- http://localhost:8787/metrics"
+vps-metrics:
+    kamal app exec --roles=api --reuse "wget -qO- http://localhost:8787/metrics"
+
+# Operator CLI against the VPS database, e.g. just vps-acme admin:reconcile
+vps-acme *args:
+    kamal app exec --roles=api --reuse "bun run apps/cli/src/index.ts {{args}}"

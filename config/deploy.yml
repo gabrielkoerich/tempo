@@ -1,0 +1,78 @@
+# The whole system on our own VPS: `just vps-setup` once, then `kamal deploy` ships every role
+# The host is derived from the service name, so every app gets its own subdomain with nothing to configure
+<% domain = ENV.fetch("APPS_DOMAIN", "162-35-16-194.sslip.io") %>
+<% host = "acme-usd.#{domain}" %>
+<%# the tailnet address from the Mac, CI sets VPS_HOST to the public one %>
+<% vps = ENV.fetch("VPS_HOST", "100.81.98.106") %>
+service: acme-usd
+image: gabrielkoerich/acme-usd
+
+servers:
+  web:
+    hosts: [<%= vps %>]
+    cmd: web-entrypoint
+    # nginx gets only what it needs and holds no secret
+    env:
+      clear:
+        API_UPSTREAM: acme-usd-api:8787
+        NGINX_RESOLVER: 127.0.0.11
+  api:
+    hosts: [<%= vps %>]
+    # migrate before serving, the first deploy has no env file yet for a pre-deploy hook to exec with
+    cmd: sh -c "bun run apps/cli/src/index.ts db:migrate && exec bun run apps/api/src/index.ts"
+    options:
+      network-alias: acme-usd-api
+    env:
+      clear:
+        APP_ORIGIN: https://<%= host %>
+        TEMPO_WALLET_HOST: https://wallet.tempo.xyz
+        TEMPO_RPC_URL: https://rpc.moderato.tempo.xyz
+        PORT: "8787"
+        # demo only, remove to run for real
+        ADMIN_OPEN: "true"
+      secret: [DATABASE_URL, MEMO_SECRET, ACME_USD_ADDRESS, ISSUER_ADDRESS, ADMIN_ADDRESSES]
+  worker:
+    hosts: [<%= vps %>]
+    cmd: bun run apps/worker/src/index.ts
+    # the only role holding the key that can mint
+    env:
+      clear:
+        TEMPO_RPC_URL: https://rpc.moderato.tempo.xyz
+      secret: [DATABASE_URL, MEMO_SECRET, ACME_USD_ADDRESS, ACME_USD_FROM_BLOCK, ISSUER_PRIVATE_KEY]
+
+primary_role: web
+
+proxy:
+  host: <%= host %>
+  ssl: true
+  # replace the caller's X-Forwarded-For with the real address, the rate limiter keys on its first entry
+  forward_headers: false
+  app_port: 8080
+  healthcheck:
+    path: /
+
+registry:
+  server: ghcr.io
+  username: gabrielkoerich
+  password: [KAMAL_REGISTRY_PASSWORD]
+
+# the runtime stage carries bun and nginx, so every role runs from one image
+builder:
+  arch: amd64
+
+ssh:
+  user: root
+
+accessories:
+  db:
+    image: postgres:18-alpine
+    host: <%= vps %>
+    env:
+      clear:
+        POSTGRES_USER: acme
+        POSTGRES_DB: acme
+        PGDATA: /var/lib/postgresql/18/docker
+      secret: [POSTGRES_PASSWORD]
+    # no port, reachable only as acme-usd-db on the private network
+    directories:
+      - data:/var/lib/postgresql

@@ -92,8 +92,8 @@ Copy `.env.example` to `.env` and fill it in. Nothing has a dangerous default: a
 | `TEMPO_WALLET_HOST` | `https://wallet.tempo.xyz` | |
 | `PORT` | `8787` | The api's listen port |
 | `API_UPSTREAM` | `api:8787` | Where nginx forwards `/api` |
-| `NGINX_RESOLVER` | `127.0.0.11` locally, `fdaa::3` on Fly | DNS nginx uses to re-resolve the api each request |
-| `VITE_API_URL` | `/api` | Baked into the bundle at build time. The default is correct for both compose and Fly |
+| `NGINX_RESOLVER` | `127.0.0.11`, Docker's DNS, locally and on the VPS | DNS nginx uses to re-resolve the api each request |
+| `VITE_API_URL` | `/api` | Baked into the bundle at build time. The default is correct for both compose and the VPS |
 | `VITE_WALLET_HOST` | `https://wallet.tempo.xyz` | Also build time |
 | `VITE_API_TARGET` | `http://localhost:8787` | Dev server proxy only |
 
@@ -279,7 +279,7 @@ apps/
 packages/
   shared/     Money, memos, chain config, intent state machines
   db/         Drizzle schema and migrations
-deploy/       Fly configuration
+deploy/       web entrypoint and alert rules, Kamal config is in config/deploy.yml
 docs/         DESIGN.md, the reasoning; PLAN.md, the working plan
 ```
 
@@ -303,7 +303,7 @@ docker compose logs -f worker
 
 ## Deploying
 
-Three Fly apps, released from CI when a pull request merges to `master`. See **[docs/DEPLOY.md](docs/DEPLOY.md)** for the app split, the secrets it needs, and what production alerts on.
+Kamal on our own VPS, released from CI when a pull request merges to `master`. See **[docs/DEPLOY.md](docs/DEPLOY.md)** for the app split, the secrets it needs, and what production alerts on.
 
 ## License
 
